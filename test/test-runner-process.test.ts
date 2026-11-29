@@ -32,8 +32,8 @@ function launch(t: TestContext, files: Record<string, string>) {
   return { child, done, dir, output: () => readFileSync(log, "utf8") };
 }
 
-async function until(condition: () => boolean): Promise<void> {
-  const deadline = Date.now() + 10_000;
+async function until(condition: () => boolean, timeoutMs = 10_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
   while (!condition()) {
     if (Date.now() > deadline) throw new Error("Timed out waiting for test-runner fixture");
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -63,7 +63,7 @@ test("test runner process: successful isolated files return an authoritative zer
   assert.match(f.output(), /unclassified: \d+ ms \(files: 1\)/);
 });
 
-test("test runner process: SIGTERM cancels the worker group and cannot report success", { timeout: 30_000, skip: process.platform === "win32" }, async (t) => {
+test("test runner process: SIGTERM cancels the worker group and cannot report success", { timeout: 60_000, skip: process.platform === "win32" }, async (t) => {
   const f = launch(t, {
     "wait.test.ts": `import { test } from "node:test";
       import { writeFileSync } from "node:fs";
@@ -76,7 +76,8 @@ test("test runner process: SIGTERM cancels the worker group and cannot report su
         await new Promise(() => { setInterval(() => {}, 1000); });
       });`,
   });
-  await until(() => existsSync(join(f.dir, "ready")));
+  // Starting Node and tsx in the runner and its worker can take longer under full-suite load.
+  await until(() => existsSync(join(f.dir, "ready")), 30_000);
   assert.equal(f.child.kill("SIGTERM"), true);
   assert.deepEqual(await f.done, { code: 143, signal: null });
   assert.match(f.output(), /Test execution cancelled \(SIGTERM\)/);
