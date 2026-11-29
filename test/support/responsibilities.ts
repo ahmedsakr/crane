@@ -230,6 +230,8 @@ const ALLOWED_PACKAGES: Record<string, string[]> = {
  */
 export const LAZY_RUNTIME_EXCEPTIONS: Record<string, string[]> = {
   "cli/commands/serve.ts": ["cli/serve", "cli/start"],
+  // `crane runner start` runs a container, which loads the agents; no other command needs it.
+  "cli/commands/runner.ts": ["cli/runner"],
 };
 
 function importViolation(path: string, ref: Import): string | null {

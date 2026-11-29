@@ -103,16 +103,32 @@ test("boundaries: agent drivers depend only on contracts, protocol, policy, diag
     ref.spec !== null && (allowed.has(ref.spec) || ref.spec.startsWith("node:"))), []);
 });
 
+test("boundaries: the container runner never reaches storage, the factory or the HTTP server", async () => {
+  const allowed = new Set([
+    "@crane/contracts", "@crane/agent-protocol", "@crane/agent-drivers", "@crane/worktree-deps", "@crane/diagnostics", "@crane/backend-runtime",
+  ]);
+  assert.deepEqual(packageImportViolations(join(root, "packages/runner/src"), (ref) =>
+    ref.spec !== null && (allowed.has(ref.spec) || ref.spec.startsWith("node:"))), []);
+  const manifest = JSON.parse(readFileSync(join(root, "packages/runner/package.json"), "utf8"));
+  assert.deepEqual(Object.keys(manifest.dependencies).sort(), [...allowed].sort());
+  const api = await import("@crane/runner");
+  assert.deepEqual(Object.keys(api), ["Runner"]);
+  for (const path of ["@crane/runner/src/job.js", "@crane/runner/dist/job.js", "@crane/runner/client"]) {
+    await assert.rejects(import(path), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
+  }
+});
+
 test("boundaries: storage depends only on Node, SQLite, contracts and backend runtime", () => {
   const allowed = new Set(["@crane/contracts", "@crane/backend-runtime", "better-sqlite3"]);
   assert.deepEqual(packageImportViolations(join(root, "packages/storage/src"), (ref) =>
     ref.spec !== null && (allowed.has(ref.spec) || ref.spec.startsWith("node:"))), []);
 });
 
-test("boundaries: only the driver registry imports concrete agents", () => {
+test("boundaries: only the driver registry and the container runner import concrete agents", () => {
   const callers = productionSources().filter((file) => specifiers(join(root, file)).some((spec) =>
     spec === "@crane/agent-drivers" || spec.startsWith("@crane/agent-drivers/")));
-  assert.deepEqual(callers, ["packages/factory/src/drivers.ts"]);
+  // A container runs the real drivers on its own sign-ins, so it builds them itself, without the factory's registry.
+  assert.deepEqual(callers, ["packages/factory/src/drivers.ts", "packages/runner/src/runner.ts"]);
   for (const file of sources) {
     const bad = importsOf(file).filter((i) => i.startsWith("agents/") || i.includes("packages/agent-drivers/"));
     assert.deepEqual(bad, [], `${file} imports ${bad.join(", ")}`);
