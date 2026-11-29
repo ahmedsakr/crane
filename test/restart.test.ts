@@ -57,14 +57,18 @@ test("restart: a running task goes back in the queue and its agent picks up wher
   const wt = store.getTask(t.id)!.worktree!;
   // Something the agent did before the restart, not yet committed.
   writeFileSync(join(wt, "progress.txt"), "half done\n");
-  await first.stop();
+  const cause = { kind: "rebuild", head: "a".repeat(40) } as const;
+  await first.stop({ cause });
 
   const stopped = store.getTask(t.id)!;
   assert.equal(stopped.status, "queued", "back in the queue, not cancelled");
   assert.equal(stopped.agentId, null);
   assert.equal(stopped.sessionId, `sim-${t.id}`, "the session is kept for the next agent");
   assert.ok(existsSync(wt), "the worktree is kept");
-  assert.ok(store.listEvents(t.id).some((e) => /^Stopped with the factory/.test(e.message)));
+  const stopEvent = store.listEvents(t.id).find(e => e.type === "status" && e.message.startsWith("Stopped with the factory"));
+  assert.ok(stopEvent);
+  assert.ok(stopEvent.message.includes(cause.head));
+  assert.deepEqual(stopEvent.data, { status: "queued", stopCause: cause });
 
   const driver = new RecordingDriver(2);
   const second = new Factory(store, driver, { crewSize: 1, tickMs: 10 });
