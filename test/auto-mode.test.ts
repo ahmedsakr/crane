@@ -63,6 +63,10 @@ test("auto mode: propose, act, conflict and fix-checks runs use auto mode behind
     fix: await runDriver("act", { commandAccess: "auto", allowedTools, job: JOBS.fix }),
   };
   for (const [name, { args }] of Object.entries(runs)) {
+    assert.ok(args.includes("--strict-mcp-config"), name);
+    assert.equal(after(args, "--mcp-config"), '{"mcpServers":{}}', name);
+    assert.equal(after(args, "--setting-sources"), "project,local", name);
+    assert.equal(settingsOf(args).autoMemoryEnabled, false, name);
     assert.equal(after(args, "--permission-mode"), "auto", name);
     assert.equal(after(args, "--permission-prompts"), "none", name);
     assert.equal(after(args, "--allowedTools"), after(listed.args, "--allowedTools"), `${name}: the allowlist is unchanged`);

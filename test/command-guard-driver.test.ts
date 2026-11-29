@@ -107,7 +107,12 @@ test("guard: propose, act and conflict/fix-checks runs get the hook; listed inve
     fix: await runDriver("act", { job: JOBS.fix }),
   };
   for (const [name, run] of Object.entries(runs)) {
+    assert.ok(run.args.includes("--strict-mcp-config"), name);
+    assert.equal(after(run.args, "--mcp-config"), '{"mcpServers":{}}', name);
+    assert.equal(after(run.args, "--setting-sources"), "project,local", name);
+    assert.deepEqual(after(run.args, "--disallowedTools").split(","), ALWAYS_DENIED, name);
     assert.ok(run.args.includes("--settings"), name);
+    assert.equal(JSON.parse(after(run.args, "--settings")).autoMemoryEnabled, false, name);
     assert.ok(run.args.includes("--include-hook-events"), `${name}: the stream checks the guard answered`);
     const hook = hookOf(run.args);
     assert.equal(hook.matcher, "Bash|Edit|Write|MultiEdit|NotebookEdit");
@@ -120,7 +125,10 @@ test("guard: propose, act and conflict/fix-checks runs get the hook; listed inve
   assert.equal(contextOf(runs.fix.args).profile, "job");
 
   const observe = await runDriver("observe");
-  assert.ok(!observe.args.includes("--settings"), "listed investigate-only runs retain their original permissions");
+  assert.ok(observe.args.includes("--strict-mcp-config"));
+  assert.equal(after(observe.args, "--mcp-config"), '{"mcpServers":{}}');
+  assert.equal(after(observe.args, "--setting-sources"), "project,local");
+  assert.deepEqual(JSON.parse(after(observe.args, "--settings")), { autoMemoryEnabled: false });
   assert.ok(!observe.args.includes("--include-hook-events"));
   assert.equal(after(observe.args, "--permission-mode"), "default");
 });
