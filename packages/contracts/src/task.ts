@@ -60,6 +60,8 @@ export const ALL_STATUSES: TaskStatus[] = [
 export const SHIPPED_STATUSES: TaskStatus[] = ["done", "approved", "merged"];
 
 export interface Task {
+  /** The task this retry was queued from, if Crane recorded the link. */
+  retryOf?: string | null;
   /** Factory-owned candidate and operator-owned visual decision. Null/absent requires review. */
   visualReview?: VisualReview | null;
   /** Present from finalization until the work run hands the task over. */

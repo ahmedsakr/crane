@@ -67,6 +67,77 @@ test("worktrees: missing prerequisite and unchanged pre-approved branch stop bef
   }
 });
 
+test("worktrees: landed retry offers verification on the selected base and waits for acceptance and merge checks", async (ctx) => {
+  const { store, actions, repo, checkout } = await setup(ctx);
+  const source = actions.createTask({ kind: "maintenance", title: "Deliver the note", brief: "", repoId: repo.id,
+    autonomy: "propose", acceptance: ["README includes the note"], acceptanceChecks: ["true"] });
+  sh(checkout, "checkout", "-qb", "delivery");
+  writeFileSync(join(checkout, "README.md"), "hi\nnote\n");
+  sh(checkout, "commit", "-qam", "deliver the note");
+  const delivery = sh(checkout, "rev-parse", "HEAD");
+  sh(checkout, "checkout", "-q", "main");
+  sh(checkout, "merge", "-q", "--no-ff", "-m", "land the note", "delivery");
+  const landing = sh(checkout, "rev-parse", "HEAD");
+  sh(checkout, "commit", "-q", "--allow-empty", "-m", "advance the base");
+  const base = sh(checkout, "rev-parse", "HEAD");
+  const acceptance = [{ criterion: source.acceptance[0]!, met: true, evidence: "Read README at the delivery commit" }];
+  store.updateTask(source.id, {
+    visualReview: { status: "not_required", commit: delivery, tree: sh(checkout, "rev-parse", `${delivery}^{tree}`), note: "", decidedAt: null },
+    report: { summary: "Delivered", changedFiles: ["README.md"], hasContribution: true, findings: [], acceptance,
+      validation: [{ command: "true", commit: delivery, phase: "review", status: "passed", exitCode: 0, logs: "", durationMs: 0 }] },
+  });
+  const approval = store.addEvent(source.id, "operator", "Approved: Read the note");
+  store.setStatus(source.id, "merged", "Merged into main", { merge: { commit: landing, head: landing } });
+  const retry = actions.retry(source.id);
+  actions.preApprove(retry.id);
+
+  const driver = new SimulatedDriver(2);
+  const factory = new Factory(store, driver, { crewSize: 1, tickMs: 10, buildDashboard: false });
+  const stopFactory = onFixtureCleanup(ctx, () => factory.stop());
+  factory.start();
+  try {
+    await until(() => store.getTask(retry.id)?.status === "needs_review", "verification offer");
+    const held = store.getTask(retry.id)!;
+    assert.equal(held.report?.completion?.status, "already_satisfied");
+    assert.deepEqual(held.report?.landedRetry, { sourceTaskId: source.id, base, commits: [delivery, landing],
+      priorAcceptance: acceptance, priorChecks: [{ command: "true", commit: delivery, status: "passed" }],
+      priorApproval: { eventId: approval.id, message: approval.message } });
+    assert.equal(held.report?.acceptance, undefined, "prior evidence is not credited to this retry");
+    assert.equal(held.report?.hasContribution, false);
+    assert.deepEqual(store.listRuns(retry.id), [], "the implementation agent never ran");
+    assert.equal(store.claimNextMerge("a-boom"), null, "pre-approval does not accept the verification");
+
+    await actions.approve(retry.id);
+    await until(() => store.getTask(retry.id)?.status === "merged", "accepted verification merge");
+    assert.ok(store.getTask(retry.id)?.report?.validation?.some(check => check.phase === "merge"
+      && check.commit === base && check.command === "true" && check.status === "passed"));
+    assert.equal(sh(checkout, "rev-parse", "main"), base);
+  } finally { await stopFactory(); }
+});
+
+test("worktrees: a recorded delivery absent from the selected base still starts the implementation retry", async (ctx) => {
+  const { store, actions, repo, checkout } = await setup(ctx);
+  const source = actions.createTask({ kind: "maintenance", title: "Unlanded note", brief: "", repoId: repo.id, autonomy: "propose" });
+  sh(checkout, "checkout", "-qb", "unlanded");
+  sh(checkout, "commit", "-q", "--allow-empty", "-m", "unlanded delivery");
+  const commit = sh(checkout, "rev-parse", "HEAD");
+  sh(checkout, "checkout", "-q", "main");
+  store.updateTask(source.id, {
+    visualReview: { status: "not_required", commit, tree: sh(checkout, "rev-parse", `${commit}^{tree}`), note: "", decidedAt: null },
+    report: { summary: "Delivered", changedFiles: ["README.md"], hasContribution: true, findings: [] },
+  });
+  store.setStatus(source.id, "approved", "Approved");
+  const retry = actions.retry(source.id);
+  const factory = new Factory(store, new SimulatedDriver(2), { crewSize: 1, tickMs: 10, buildDashboard: false });
+  const stopFactory = onFixtureCleanup(ctx, () => factory.stop());
+  factory.start();
+  try {
+    await until(() => store.getTask(retry.id)?.status === "needs_review", "implementation retry");
+    assert.equal(store.getTask(retry.id)?.report?.landedRetry, undefined);
+    assert.ok(store.listRuns(retry.id).some(run => run.kind === "work"));
+  } finally { await stopFactory(); }
+});
+
 test("worktrees: a cancelled task's unfinished work goes to its branch, and its worktree is removed", async (ctx) => {
   const { store, actions, repo, checkout } = await setup(ctx);
   const t = actions.createTask({ kind: "maintenance", title: "Half a change", brief: "", repoId: repo.id, autonomy: "propose" });

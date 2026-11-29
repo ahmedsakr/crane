@@ -15,6 +15,7 @@ export type NewTaskRecord = NewTask & {
   followUp?: { of: string; finding: number };
   /** The merged task this post-mortem reviews. */
   postmortemOf?: string | null;
+  retryOf?: string | null;
 };
 
 export const TASK_SUMMARY_COLUMNS = `id, kind, title, repo_id AS repoId, status, branch, assignee,
@@ -51,8 +52,8 @@ function insertTask(store: Store, input: NewTaskRecord, id: string, scheduledAt:
   store.db
     .prepare(
       `INSERT INTO tasks(id, kind, title, brief, repo_id, autonomy, driver, model, effort, assignee, driver_settings,
-         prerequisites, acceptance, acceptance_checks, lookouts, status, created_at, created_by, scheduled_at, pre_approved_at, follow_up_of, follow_up_finding, schedule_id, postmortem_of, runner_id, queue_position)
-       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?,
+         prerequisites, acceptance, acceptance_checks, lookouts, status, created_at, created_by, scheduled_at, pre_approved_at, follow_up_of, follow_up_finding, schedule_id, postmortem_of, retry_of, runner_id, queue_position)
+       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
          (SELECT COALESCE(MAX(queue_position), 0) + 1 FROM tasks WHERE status = 'queued'))`,
     )
     .run(id, input.kind, input.title, input.brief, input.repoId, input.autonomy, input.driver ?? null,
@@ -60,7 +61,7 @@ function insertTask(store: Store, input: NewTaskRecord, id: string, scheduledAt:
       input.driverSettings ? JSON.stringify(input.driverSettings) : null,
       list(input.prerequisites), list(input.acceptance), list(input.acceptanceChecks), list(input.lookouts), ts, starter(input), scheduledAt,
       input.preApprove ? ts : null, input.followUp?.of ?? null, input.followUp?.finding ?? null, input.scheduleId ?? null, input.postmortemOf ?? null,
-      input.runnerId ?? null);
+      input.retryOf ?? null, input.runnerId ?? null);
 }
 
 /** A crew schedule starts its runs, whoever's context it fires in. */

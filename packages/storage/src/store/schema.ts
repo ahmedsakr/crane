@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   driver_settings TEXT,
   assignee TEXT,
   postmortem_of TEXT,
+  retry_of TEXT,
   pre_approved_at TEXT,
   prerequisites TEXT,
   prerequisites_waived_at TEXT,

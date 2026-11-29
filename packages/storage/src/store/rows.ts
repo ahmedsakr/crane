@@ -35,6 +35,7 @@ export function toTask(r: Row): Task {
     driverSettings: r.driver_settings ? JSON.parse(r.driver_settings as string) as DriverSettings : null,
     assignee: (r.assignee as string) ?? null,
     postmortemOf: (r.postmortem_of as string) ?? null,
+    retryOf: (r.retry_of as string) ?? null,
     preApprovedAt: (r.pre_approved_at as string) ?? null,
     visualReview: r.visual_review ? JSON.parse(r.visual_review as string) : null,
     reviewCheckpoint: r.review_checkpoint ? JSON.parse(r.review_checkpoint as string) : null,

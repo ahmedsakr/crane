@@ -8,6 +8,7 @@ import { runChecks } from "./checks.js";
 import { driverFor, type DriverRegistry } from "./driver-selection.js";
 import { elapsed } from "./elapsed.js";
 import { createWorktree, finalizeWorktree, PreparationHold, requireCommits } from "./git.js";
+import { landedRetryReport } from "./landed-retry.js";
 import { candidateUnchanged, changedInputs, reviewInputs } from "./review-checkpoint.js";
 import { RemoteDriver, type RemoteDriverOptions } from "./remote/driver.js";
 import { minutes } from "./run-limits.js";
@@ -47,6 +48,7 @@ interface Workspace {
   repo: Repo;
   cwd: string;
   branch: string | null;
+  verification?: Report;
   /** Why the worktree's dependencies couldn't be prepared, for the agent to hear. */
   dependencyProblem?: string;
 }
@@ -63,6 +65,10 @@ interface Candidate {
 /** Take a claimed task from its workspace through to its outcome. A failure is for `handleWorkFailure`. */
 export async function runWork(deps: WorkRunDeps, run: WorkRun) {
   const workspace = await prepareWorkspace(deps, run);
+  if (workspace.verification) {
+    fileOutcome(deps, run, workspace.verification);
+    return;
+  }
   const resumed = await resumeCheckpoint(deps, run, workspace);
   const candidate = resumed ?? await finalizeCandidate(deps, run, workspace, await runWorkAgent(deps, run, workspace));
   await runReviewChecks(deps, run, workspace, candidate);
@@ -89,8 +95,23 @@ async function prepareWorkspace(deps: WorkRunDeps, run: WorkRun): Promise<Worksp
   const wt = await createWorktree(repo, task, { required, signal: run.signal, note: (message) => emit("note", message) });
   store.updateTask(task.id, { branch: wt.branch, worktree: wt.path });
   emit("note", `${task.worktree ? "Back on" : "Working on"} branch ${wt.branch}`, { branch: wt.branch, ...(wt.base ? { base: wt.base } : {}) });
+  const verification = await prepareLandedRetry(store, run, wt);
+  if (verification) return { repo, cwd: wt.path, branch: wt.branch, verification };
   const dependencyProblem = await installWorktreeDependencies(run, wt.path, repo.path);
   return { repo, cwd: wt.path, branch: wt.branch, ...(dependencyProblem ? { dependencyProblem } : {}) };
+}
+
+async function prepareLandedRetry(store: Store, { task, emit, signal }: WorkRun, wt: { path: string; base?: string }): Promise<Report | null> {
+  if (task.report?.landedRetry) return task.report;
+  // A resumed implementation may already have work. Only a fresh base can switch modes.
+  if (!wt.base) return null;
+  const report = await landedRetryReport(store, task, wt.path, wt.base);
+  if (!report) return null;
+  const visualReview = await candidateVisualReview(wt.path, report);
+  signal.throwIfAborted();
+  store.updateTask(task.id, { report, visualReview });
+  emit("note", report.summary, { landedRetry: report.landedRetry });
+  return report;
 }
 
 /** Prepare before the agent starts, so it never works alongside an install. Returns why that failed, if it did. */
