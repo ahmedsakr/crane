@@ -2895,6 +2895,26 @@ h3.sheet-section-title:only-child {
   color: var(--graphite);
 }
 
+.spend-purpose summary {
+  color: var(--ink);
+  font-weight: 600;
+}
+.spend-purpose .spend-table {
+  max-width: 680px;
+}
+.spend-purpose .spend-table th,
+.spend-purpose .spend-table td {
+  padding-inline-start: 6px;
+}
+.spend-purpose .spend-table th:first-child {
+  padding-inline-start: 0;
+}
+.spend-purpose .spend-table tbody th {
+  font-size: inherit;
+  color: var(--ink);
+  font-weight: 400;
+}
+
 .spend-split {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));

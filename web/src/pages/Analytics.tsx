@@ -6,6 +6,7 @@ import { compact } from "../lib/format";
 import { usePoll } from "../lib/hooks";
 import { Empty } from "../components/Empty";
 import { Breakdowns } from "./analytics/Breakdowns";
+import { PurposeBreakdown } from "./analytics/PurposeBreakdown";
 import { SpendHero } from "./analytics/SpendHero";
 import { TopTasks } from "./analytics/TopTasks";
 
@@ -35,6 +36,7 @@ function AnalyticsBody({ report: a, error, days }: { report: Report | null; erro
   return (
     <>
       <SpendHero report={a} days={days} />
+      {a.byPurpose?.length > 0 && <PurposeBreakdown rows={a.byPurpose} />}
       <Breakdowns report={a} />
       <TopTasks tasks={a.topTasks} />
       <SpendNote report={a} />

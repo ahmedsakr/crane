@@ -14,7 +14,7 @@ import { Store } from "@crane/storage";
 import { craneHome } from "@crane/backend-runtime";
 import { OperatorActions } from "@crane/factory/actions";
 import { withActor } from "@crane/backend-runtime";
-import type { TaskKind, Autonomy, TaskStatus, EventActor } from "@crane/contracts";
+import type { TaskKind, Autonomy, TaskStatus, EventActor, RunKind } from "@crane/contracts";
 
 if (!process.env.CRANE_HOME) {
   console.error("Set CRANE_HOME to a scratch directory first. This script writes sample data.");
@@ -89,6 +89,7 @@ function seedGoal() {
         acceptance: ["Simulated note written"] })) },
   } });
   store.syncGoals();
+  return goal.researchTaskId;
 }
 
 /**
@@ -135,12 +136,13 @@ function seedFinishedGoal() {
   const approved = actions.approveGoal(goal.id, store.getGoal(goal.id)!.revision);
   for (const { taskId } of approved.tasks) store.updateTask(taskId, { status: "merged" });
   store.syncGoals();
+  return approved.tasks[0]!.taskId;
 }
 
 // The plan awaiting review comes last, so it's the first goal listed.
-seedFinishedGoal();
+const mergedGoalTaskId = seedFinishedGoal();
 seedGoalInProgress();
-seedGoal();
+const researchTaskId = seedGoal();
 
 const history: [TaskKind, string, string, Autonomy][] = [
   ["maintenance", "Upgrade the Stripe SDK to v18", api.id, "propose"],
@@ -160,6 +162,19 @@ const history: [TaskKind, string, string, Autonomy][] = [
 const hour = 3600_000;
 const now = Date.now();
 const iso = (t: number) => new Date(t).toISOString();
+
+function seedPurposeHistory() {
+  const postmortem = store.createTask({
+    kind: "maintenance", autonomy: "observe", repoId: web.id, postmortemOf: mergedGoalTaskId,
+    title: "Post-mortem on the Apple Pay rollout", brief: "Review the rollout for follow-ups.",
+  });
+  store.updateTask(postmortem.id, { status: "done", finishedAt: iso(now) });
+  const end = now - hour;
+  const sample = { start: end - 16 * 60_000, end, codex: false, status: "done" } as const;
+  seedRun(researchTaskId, "work", 16, sample);
+  seedRun(mergedGoalTaskId, "fix_checks", 5, sample);
+  seedRun(postmortem.id, "work", 8, sample);
+}
 
 function historyStatus(n: number, autonomy: Autonomy): TaskStatus {
   if (n % 11 === 0) return "failed";
@@ -211,23 +226,26 @@ function seedRuns(taskId: string, { n, start, end, status }: { n: number; start:
   // Sample usage, roughly what each agent reports for runs this size. Every third task ran on
   // Codex, which reports tokens but no cost.
   const codex = n % 3 === 0;
-  const runs: ["work" | "resolve_conflicts", number][] = [["work", (end - start) / 60_000]];
-  if (n % 5 === 0) runs.push(["resolve_conflicts", 3]);
-  for (const [kind, minutes] of runs) {
-    const run = store.startRun({ taskId, kind, agentId: null, driver: codex ? "codex" : "claude-code" });
-    const turns = Math.round(minutes * (1 + Math.random()));
-    const tokensIn = turns * 18_000;
-    store.finishRun(run, status === "failed" ? "failed" : "succeeded", {
-      costUsd: codex ? 0 : +(minutes * (0.03 + Math.random() * 0.05)).toFixed(4),
-      inputTokens: Math.round(tokensIn * 0.04),
-      cacheReadTokens: Math.round(tokensIn * 0.86),
-      cacheWriteTokens: Math.round(tokensIn * 0.1),
-      outputTokens: turns * 700,
-      turns,
-      model: codex ? null : "claude-sonnet-5-5",
-    });
-    store.db.prepare("UPDATE runs SET started_at = ?, finished_at = ? WHERE id = ?").run(iso(start), iso(end), run);
-  }
+  const sample = { start, end, codex, status };
+  seedRun(taskId, "work", (end - start) / 60_000, sample);
+  if (n % 5 === 0) seedRun(taskId, "resolve_conflicts", 3, sample);
+}
+
+function seedRun(taskId: string, kind: RunKind, minutes: number, sample: { start: number; end: number; codex: boolean; status: TaskStatus }) {
+  const { start, end, codex, status } = sample;
+  const run = store.startRun({ taskId, kind, agentId: null, driver: codex ? "codex" : "claude-code" });
+  const turns = Math.round(minutes * (1 + Math.random()));
+  const tokensIn = turns * 18_000;
+  store.finishRun(run, status === "failed" ? "failed" : "succeeded", {
+    costUsd: codex ? 0 : +(minutes * (0.03 + Math.random() * 0.05)).toFixed(4),
+    inputTokens: Math.round(tokensIn * 0.04),
+    cacheReadTokens: Math.round(tokensIn * 0.86),
+    cacheWriteTokens: Math.round(tokensIn * 0.1),
+    outputTokens: turns * 700,
+    turns,
+    model: codex ? null : "claude-sonnet-5-5",
+  });
+  store.db.prepare("UPDATE runs SET started_at = ?, finished_at = ? WHERE id = ?").run(iso(start), iso(end), run);
 }
 
 function seedEvents(taskId: string, { n, start, end, repoId }: { n: number; start: number; end: number; repoId: string }) {
@@ -392,6 +410,7 @@ function seedClientFollowUps(client: ReturnType<typeof seedClientReview>) {
 }
 
 const n = seedHistory();
+seedPurposeHistory();
 seedQueuedWork();
 const client = seedClientReview();
 seedClientFollowUps(client);
