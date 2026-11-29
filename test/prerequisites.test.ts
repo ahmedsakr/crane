@@ -187,7 +187,7 @@ test("prompts: prerequisites and acceptance criteria read as gates, and a waiver
     assert.match(landed, /1\. packages\/agent-policy builds on its own/);
     assert.match(landed, /copy the criterion's text exactly/);
     assert.match(landed, /generic checks does not by itself show a criterion is met/);
-    assert.match(systemPrompt(t, null), /"acceptance": \[/, "the report shape asks for acceptance");
+    assert.match(systemPrompt(t, null), /"acceptance":\[/, "the report shape asks for acceptance");
     assert.doesNotMatch(systemPrompt(make(), null), /"acceptance"/, "only when there are criteria");
     assert.ok(userPrompt(make()).startsWith("# Task\n\nDo it\n\n## Current visual-decision context"));
     assert.doesNotMatch(userPrompt(make()), /## Prerequisites|## Acceptance criteria/, "no gates");
