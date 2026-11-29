@@ -95,6 +95,11 @@ export const TEST_GROUPS: readonly TestGroup[] = [
     suites: suites("attribution", "auth-docs", "auth-e2e", "serve-address", "serve", "tls-socket", "tls"),
   },
   {
+    id: "runner-http", kind: "integration", projects: ["@crane/runner", "@crane/http-server", "backend"],
+    // A real container against the in-process API and RemoteDriver, plus `crane runner start`'s token handling.
+    suites: suites("runner"),
+  },
+  {
     id: "web", kind: "web", projects: ["@crane/web"],
     suites: suites(
       "home-derived", "instruct-draft", "placement", "poll", "queue-reorder", "site",
@@ -133,7 +138,7 @@ export const AUDITED_FILESYSTEM = new Set([
     "command-access", "command-evidence", "command-guard-driver", "costs", "crew-schedules", "decision-races",
     "deps", "deps-copy", "drivers", "fixtures", "follow-up", "goals", "limits", "live-diff", "lookouts",
     "merge", "merge-fetch-retry", "merge-fixes", "overview", "postmortem", "prerequisites", "process-trees",
-    "queue", "refusal-context", "remote-dispatch", "restart", "retention", "review-checkpoint", "runner-jobs", "scheduling", "screenshots", "serve",
+    "queue", "refusal-context", "remote-dispatch", "restart", "retention", "review-checkpoint", "runner", "runner-jobs", "scheduling", "screenshots", "serve",
     "store-claims", "store-concurrency", "store-core", "store-runners", "task-context", "tls", "tls-socket", "visual-review",
     "worktree-base", "worktrees",
   ),

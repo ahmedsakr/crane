@@ -18,6 +18,7 @@ import { registerPermissions } from "./commands/permissions.js";
 import { registerQueue } from "./commands/queue.js";
 import { registerRepos } from "./commands/repos.js";
 import { registerRetention } from "./commands/retention.js";
+import { registerRunner } from "./commands/runner.js";
 import { registerRunners } from "./commands/runners.js";
 import { registerSchedule } from "./commands/schedule.js";
 import { registerServe } from "./commands/serve.js";
@@ -58,6 +59,7 @@ export function buildProgram(ctx: CliContext): Command {
   registerServe(program, ctx);
   registerOperators(program, ctx);
   registerRunners(program, ctx);
+  registerRunner(program);
   registerAuth(program, ctx);
   return program;
 }

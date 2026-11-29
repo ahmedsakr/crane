@@ -54,11 +54,12 @@ test("test ownership: production changes select their actual suite consumers", (
   }
 
   const cli = select("src/cli/ui.ts");
-  assert.deepEqual(cli.groups, ["cli", "cli-http", "architecture", "build"]);
+  // `crane runner start` (src/cli/runner.ts) reports through the CLI's ui helpers.
+  assert.deepEqual(cli.groups, ["cli", "cli-http", "runner-http", "architecture", "build"]);
   assert.ok(cli.suites.includes("test/attribution.test.ts"));
   assert.ok(cli.suites.includes("test/auth-e2e.test.ts"));
   const http = select("packages/http-server/src/body.ts");
-  assert.deepEqual(http.groups, ["http", "http-factory", "cli", "cli-http", "web-http", "architecture", "build"]);
+  assert.deepEqual(http.groups, ["http", "http-factory", "cli", "cli-http", "runner-http", "web-http", "architecture", "build"]);
   for (const suite of ["api-scheduling", "api-goals", "api-storage", "auth-e2e", "web-operator-api", "home-site"]) {
     assert.ok(http.suites.includes(`test/${suite}.test.ts`), suite);
   }

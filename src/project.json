@@ -11,6 +11,7 @@
     "@crane/contracts",
     "@crane/factory",
     "@crane/http-server",
+    "@crane/runner",
     "@crane/storage"
   ],
   "targets": {

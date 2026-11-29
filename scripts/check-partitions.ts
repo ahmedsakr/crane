@@ -15,7 +15,7 @@ const SUITE_PARTITIONS = {
   storage: ["backend-runtime", "storage", "storage-agent-evidence", "storage-check-reports"],
   factory: ["factory-actions", "factory-agents", "factory-execution"],
   http: ["http", "http-factory"],
-  cli: ["cli", "cli-http"],
+  cli: ["cli", "cli-http", "runner-http"],
   web: ["web", "web-policy"],
   "web-http": ["web-http"],
   tooling: ["architecture", "build"],

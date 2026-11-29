@@ -61,8 +61,9 @@ Nx infers from package.json and the ones in project.json can't disagree.
 | `@crane/storage` | `packages/storage` | backend-runtime, contracts | `build`, `typecheck` |
 | `@crane/factory` | `packages/factory` | agent-drivers, agent-policy, agent-protocol, backend-runtime, contracts, diagnostics, storage, worktree-deps | `build`, `typecheck` |
 | `@crane/http-server` | `packages/http-server` | backend-runtime, contracts, factory, storage | `build`, `typecheck` |
+| `@crane/runner` | `packages/runner` | agent-drivers, agent-protocol, backend-runtime, contracts, diagnostics, worktree-deps (never storage, factory or http-server) | `build`, `typecheck` |
 | `@crane/web` | `web` | contracts | `build`, `typecheck` |
-| `backend` | `src` | agent-protocol, backend-runtime, contracts, factory, http-server, storage (the workspaces `src/` imports) | `build`, `typecheck` |
+| `backend` | `src` | agent-protocol, backend-runtime, contracts, factory, http-server, runner, storage (the workspaces `src/` imports) | `build`, `typecheck` |
 | `checks` | `test` | production projects | `test` |
 | `checks-*` | `test/typecheck/<partition>` | production projects the partition imports | `typecheck` |
 
@@ -101,7 +102,7 @@ executor wins. The leftover inferred targets (packages' `dev`, web's `dev`,
 | --- | --- | --- |
 | `build` | Packages: `tsc -b packages/<dir>/tsconfig.json`, which type-checks and emits `dist/` with its build info. Backend: the same esbuild command as `build:backend`, emitting the root `dist/`. Web: `vite build` into `web/dist/`. Each depends on `^build` | packages local; backend and web **never** |
 | `typecheck` | Packages: `nx:noop` after `build`, because a composite build is the type check. Backend: `tsc -p tsconfig.json --noEmit`. Web: `tsc -p tsconfig.json --noEmit` in `web/`. Check partitions: `tsc -p test/typecheck/<partition>/tsconfig.json` after their workspace package builds. These targets use CLI and web source directly. | local |
-| `test` | `checks` only: `node --import tsx scripts/run-test-groups.ts --full`, after the ten package builds | **never** |
+| `test` | `checks` only: `node --import tsx scripts/run-test-groups.ts --full`, after the eleven package builds | **never** |
 
 Package builds cache because their output is complete: `outDir` and
 `tsBuildInfoFile` are both inside the `dist/` Nx stores and restores, so a
@@ -132,9 +133,9 @@ starts npm, Nx or `scripts/tasks.ts`, so nothing recurses, and the root has no
 | Command | What runs |
 | --- | --- |
 | `npm run typecheck` | Link check, then `nx run-many -t typecheck` over all thirteen projects: every package build, backend, web, and tests with scripts |
-| `npm test` | Link check, `nx run-many -t build` for the ten packages, then one runner over every root suite (`testPlan`, the same files as the old `test/*.test.ts` glob) |
+| `npm test` | Link check, `nx run-many -t build` for the eleven packages, then one runner over every root suite (`testPlan`, the same files as the old `test/*.test.ts` glob) |
 | `npm run affected:typecheck -- --base <rev> (--head <rev> \| --working-tree)` | Link check, then `typecheck` for the changed projects and every project that depends on them |
-| `npm run affected:test -- --base <rev> (--head <rev> \| --working-tree)` | Link check, the ten package builds, then the suites of the affected test groups |
+| `npm run affected:test -- --base <rev> (--head <rev> \| --working-tree)` | Link check, the eleven package builds, then the suites of the affected test groups |
 
 Add `--list` to an affected command to print its selection and the Nx command
 as JSON without running anything. The link check (`scripts/check-workspace-links.mjs`)
