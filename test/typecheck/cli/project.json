@@ -6,10 +6,13 @@
     "kind:checks"
   ],
   "implicitDependencies": [
+    "@crane/agent-drivers",
+    "@crane/agent-protocol",
     "@crane/backend-runtime",
     "@crane/contracts",
     "@crane/factory",
     "@crane/http-server",
+    "@crane/runner",
     "@crane/storage",
     "backend"
   ],
@@ -31,6 +34,7 @@
             "@crane/diagnostics",
             "@crane/factory",
             "@crane/http-server",
+            "@crane/runner",
             "@crane/storage",
             "@crane/worktree-deps"
           ],
@@ -47,6 +51,7 @@
         "{workspaceRoot}/test/cli-next-steps.test.ts",
         "{workspaceRoot}/test/cli-operators.test.ts",
         "{workspaceRoot}/test/cli.test.ts",
+        "{workspaceRoot}/test/runner.test.ts",
         "{workspaceRoot}/test/serve-address.test.ts",
         "{workspaceRoot}/test/serve.test.ts",
         "{workspaceRoot}/test/setup.test.ts",
@@ -56,8 +61,10 @@
         "{workspaceRoot}/test/tls.test.ts",
         "{workspaceRoot}/src/application.ts",
         "{workspaceRoot}/test/support/api-client.ts",
+        "{workspaceRoot}/test/support/fake-agents.ts",
         "{workspaceRoot}/test/support/fixtures.ts",
         "{workspaceRoot}/test/support/git.ts",
+        "{workspaceRoot}/test/support/remote-fixture.ts",
         "{workspaceRoot}/test/support/tls.ts"
       ],
       "outputs": [],

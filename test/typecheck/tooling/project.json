@@ -13,6 +13,7 @@
     "@crane/diagnostics",
     "@crane/factory",
     "@crane/http-server",
+    "@crane/runner",
     "@crane/storage",
     "@crane/worktree-deps"
   ],
@@ -34,6 +35,7 @@
             "@crane/diagnostics",
             "@crane/factory",
             "@crane/http-server",
+            "@crane/runner",
             "@crane/storage",
             "@crane/worktree-deps"
           ],

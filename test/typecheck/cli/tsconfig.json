@@ -7,6 +7,7 @@
     "../../cli-next-steps.test.ts",
     "../../cli-operators.test.ts",
     "../../cli.test.ts",
+    "../../runner.test.ts",
     "../../serve-address.test.ts",
     "../../serve.test.ts",
     "../../setup.test.ts",
