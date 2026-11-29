@@ -11,7 +11,7 @@ import { Store } from "@crane/storage";
 import { OperatorActions } from "@crane/factory/actions";
 import { Factory } from "@crane/factory/runtime";
 import { landTask, type MergeRequest } from "../packages/factory/src/merge.js";
-import { boundedProblems } from "../packages/factory/src/whitespace-check.js";
+import { boundedProblems, failedCheckSummary } from "../packages/factory/src/whitespace-check.js";
 import { temporaryRoot } from "./support/fixtures.js";
 import { sh } from "./support/git.js";
 
@@ -79,19 +79,28 @@ test("whitespace check: a clean candidate records a passed Crane whitespace vali
   assert.match(whitespace!.command!, new RegExp(sh(task.worktree!, "merge-base", "main", "HEAD")), "measured from where the branch left main");
 });
 
-test("whitespace check: trailing whitespace fails the candidate, which doesn't merge even when pre-approved", async (ctx) => {
+test("whitespace check: trailing whitespace holds the candidate for review, named, and it doesn't merge even when pre-approved", async (ctx) => {
   const { task, seen, events } = await workRun(ctx, "fine\ntrailing   \n", "propose", true);
-  assert.equal(task.status, "failed");
+  assert.equal(task.status, "needs_review");
   assert.ok(!seen.has("merging") && !seen.has("merged"), "it never went to the merge queue");
   const validation = task.report?.validation ?? [];
-  assert.equal(validation.length, 1, "the configured checks don't run on a candidate that already failed");
+  assert.deepEqual(statuses(validation), [["whitespace", "failed"], ["true", "passed"]], "the configured checks still run, so the operator sees everything");
   const [whitespace] = validation;
-  assert.ok(isWhitespace(whitespace!));
-  assert.equal(whitespace!.status, "failed");
   assert.equal(whitespace!.exitCode, 2);
   assert.match(whitespace!.logs, /notes\.txt:2: trailing whitespace/);
   assert.match(whitespace!.logs, /trailing {3}/, "the offending line is shown");
-  assert.ok(events.some((e) => e.type === "error" && /whitespace check did not pass/.test(e.message)));
+  const held = events.filter((e) => e.type === "status").at(-1)!;
+  assert.deepEqual(held.data?.checksFailed, ["Crane's whitespace check failed"]);
+  assert.equal(held.message, "Pre-approved, but review checks didn't pass: Crane's whitespace check failed. Ready for your review");
+  assert.ok(!events.some((e) => e.type === "error"), "nothing went wrong with the run itself");
+});
+
+test("whitespace check: the summary names each check that didn't pass", () => {
+  const base = "a".repeat(40);
+  assert.equal(failedCheckSummary({ command: `git diff --check ${base}..HEAD`, status: "blocked" }), "Crane's whitespace check gave no verdict");
+  assert.equal(failedCheckSummary({ command: "npm test", status: "failed" }), "npm test failed");
+  assert.equal(failedCheckSummary({ command: null, status: "unconfigured" }), "no review checks are configured");
+  assert.equal(failedCheckSummary({ command: null, status: "blocked" }), "the checks changed the candidate");
 });
 
 test("whitespace check: investigate-only tasks never run it", async (ctx) => {

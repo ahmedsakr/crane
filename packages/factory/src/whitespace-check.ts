@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import type { ValidationRun } from "@crane/contracts";
 import { git } from "@crane/backend-runtime";
+import { ChecksFailed } from "./checks.js";
 
 /**
  * Crane's own whitespace check on a candidate: `git diff --check` over what the
@@ -93,6 +94,18 @@ export async function checkWhitespace(cwd: string, against: string | null, phase
   const status = whitespaceStatus(exit);
   const run: ValidationRun = { phase, commit, command, status, exitCode: exit.code, logs: whitespaceLogs(exit, status), durationMs: Date.now() - start };
   record(run);
-  if (status !== "passed") throw new Error(`Crane's whitespace check did not pass (${status})`);
+  if (status !== "passed") throw new ChecksFailed(`Crane's whitespace check did not pass (${status})`, [run]);
   return run;
+}
+
+/** Whether a recorded command is Crane's whitespace check. */
+export function isWhitespaceCommand(command: string | null): boolean {
+  return !!command && /^git diff --check [0-9a-f]{40,64}\.\.HEAD$/.test(command);
+}
+
+/** A check result that didn't pass, as the operator reads it: the whitespace check by name, not its commit range. */
+export function failedCheckSummary({ command, status }: Pick<ValidationRun, "command" | "status">): string {
+  if (!command) return status === "unconfigured" ? "no review checks are configured" : "the checks changed the candidate";
+  const label = isWhitespaceCommand(command) ? "Crane's whitespace check" : command;
+  return status === "failed" ? `${label} failed` : `${label} gave no verdict`;
 }

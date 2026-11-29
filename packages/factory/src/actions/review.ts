@@ -64,8 +64,9 @@ export async function approve(store: Store, id: string, note?: string, opts: { m
 /**
  * Approve a queued or running task ahead of time. When its run finishes and
  * its checks pass, it goes straight to the merge queue instead of waiting for
- * review, waiving visual review too. A failed run or check fails the task as
- * usual, and a merge that can't land comes back for review. `undoPreApproval`
+ * review, waiving visual review too. A failed run fails the task as usual, a
+ * review check that doesn't pass holds it for review with the check named, and
+ * a merge that can't land comes back for review. `undoPreApproval`
  * takes it back.
  */
 export function preApprove(store: Store, id: string, note?: string): Task {

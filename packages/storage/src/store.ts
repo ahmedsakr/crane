@@ -356,8 +356,9 @@ export class Store {
     return waivePreApprovedVisualReview(this, id, candidate);
   }
 
-  finishWork(id: string, outcome: "needs_review" | "done"): TaskStatus | null {
-    return finishWork(this, id, outcome);
+  /** `checksFailed` names review checks that didn't pass, which hold the task for review whatever `outcome` says. */
+  finishWork(id: string, outcome: "needs_review" | "done", checksFailed: string[] = []): TaskStatus | null {
+    return finishWork(this, id, outcome, checksFailed);
   }
 
   completeMerge(id: string, message: string, data: Record<string, unknown>): Task | null {

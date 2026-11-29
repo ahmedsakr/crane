@@ -871,13 +871,16 @@ test("factory: a pre-approved UI task waives visual review and lands once its ch
   };
 
   const start = sh(origin, "rev-parse", "main");
-  // A failing check fails the task as usual: pre-approval never skips the gate.
+  // A failing check holds the task for review, named: pre-approval never skips the gate.
   store.setRepoChecks(repo.id, ["false"]);
   const failing = actions.createTask({ kind: "maintenance", title: "Fails its checks", brief: "", repoId: repo.id, autonomy: "propose" });
   actions.preApprove(failing.id);
   factory.start();
   try {
-    await until(() => store.getTask(failing.id)?.status === "failed", "the failing task");
+    await until(() => store.getTask(failing.id)?.status === "needs_review", "the failing task");
+    const held = store.listEvents(failing.id).filter((e) => e.type === "status").at(-1)!;
+    assert.deepEqual(held.data?.checksFailed, ["false failed"]);
+    assert.match(held.message, /^Pre-approved, but review checks didn't pass: false failed\. Ready for your review$/);
     assert.equal(sh(origin, "rev-parse", "main"), start, "nothing pushed");
 
     store.setRepoChecks(repo.id, ["true"]);
