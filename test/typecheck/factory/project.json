@@ -62,6 +62,7 @@
         "{workspaceRoot}/test/merge.test.ts",
         "{workspaceRoot}/test/postmortem.test.ts",
         "{workspaceRoot}/test/process-trees.test.ts",
+        "{workspaceRoot}/test/prompt-budget.test.ts",
         "{workspaceRoot}/test/queue.test.ts",
         "{workspaceRoot}/test/refusal-context.test.ts",
         "{workspaceRoot}/test/remote-dispatch.test.ts",
@@ -86,6 +87,9 @@
         "{workspaceRoot}/test/support/fixtures.ts",
         "{workspaceRoot}/test/support/git.ts",
         "{workspaceRoot}/test/support/goal-fixture.ts",
+        "{workspaceRoot}/test/support/prompt-fixtures.ts",
+        "{workspaceRoot}/test/support/prompt-sections.ts",
+        "{workspaceRoot}/test/support/prompt-variants.ts",
         "{workspaceRoot}/test/support/remote-fixture.ts",
         "{workspaceRoot}/test/support/retention-fixture.ts"
       ],
