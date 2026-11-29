@@ -12,7 +12,7 @@ const baselines = {
   "Claude resume": 75108,
   "Codex first message": 68296,
   "Codex resume": 62496,
-  "Post-mortem": 106885,
+  "Post-mortem": 41612,
   "Goal research": 3321,
 } satisfies Record<keyof ReturnType<typeof promptVariants>, number>;
 
