@@ -125,6 +125,92 @@ test("cli: show --json prints the task, its runs and every event, tool calls inc
   }
 });
 
+test("cli: show filters event types and IDs before tailing, in both output modes", async (t) => {
+  const { store, task } = setup();
+  t.after(() => store.close());
+  const { id } = task("failed");
+  const note = store.addEvent(id, "note", "Trace start marker");
+  const blocked = store.addEvent(id, "blocked", "Trace refusal");
+  const error = store.addEvent(id, "error", "Trace failure");
+  const tool = store.addEvent(id, "tool", "Trace tool call");
+  const last = store.addEvent(id, "note", "Trace end marker");
+  const events = [note, blocked, error, tool, last];
+  const cases = [
+    { flags: ["--type", "blocked,error"], expected: [blocked, error] },
+    { flags: ["--since", String(blocked.id)], expected: [error, tool, last] },
+    { flags: ["--tail", "2"], expected: [tool, last] },
+    { flags: ["--tail", "0"], expected: [] },
+    { flags: ["--tail", "1", "--since", String(note.id), "--type", "blocked,error"], expected: [error] },
+  ];
+  for (const { flags, expected } of cases) {
+    const json = await crane(store, "show", id, "--json", ...flags);
+    const text = await crane(store, "show", id, "--events", ...flags);
+    assert.equal(json.code, 0, json.err);
+    assert.equal(text.code, 0, text.err);
+    assert.deepEqual(JSON.parse(json.out).events, expected, flags.join(" "));
+    assert.match(text.out, new RegExp(`Activity  ${expected.length}\\n`));
+    for (const event of events) {
+      assert.equal(text.out.includes(event.message), expected.includes(event), `${flags.join(" ")} ${event.message}`);
+    }
+  }
+});
+
+test("cli: show --compact emits one bounded line per event in text and JSON", async (t) => {
+  const { store, task } = setup();
+  t.after(() => store.close());
+  const { id } = task("failed");
+  const refused = store.addEvent(id, "blocked", "Blocked\na command", {
+    tool: "Bash", command: "git push", guard: { category: "shared-git", overridable: false }, rules: [],
+  });
+  const command = store.addEvent(id, "tool", "x".repeat(300), {
+    tool: "Bash", command: { command: "npm test\n", status: "completed", exitCode: 0, itemId: "internal-id" },
+    result: { content: { text: "long result body" } },
+  });
+  const flags = ["--since", String(refused.id - 1), "--compact"];
+  const text = await crane(store, "show", id, "--events", ...flags);
+  assert.equal(text.code, 0, text.err);
+  const [refusalLine, commandLine] = text.out.split("Activity  2\n")[1]!.split("\n");
+  assert.equal(refusalLine, `  ${refused.id} blocked Blocked a command tool="Bash" command="git push" category="shared-git" overridable=false`);
+  assert.equal(commandLine, `  ${command.id} tool ${"x".repeat(239)}… tool="Bash" command="npm test" status="completed" exitCode=0`);
+  const json = await crane(store, "show", id, "--json", ...flags);
+  assert.equal(json.code, 0, json.err);
+  const expected = [
+    { id: refused.id, type: "blocked", message: "Blocked a command", data: { tool: "Bash", command: "git push", category: "shared-git", overridable: false } },
+    { id: command.id, type: "tool", message: "x".repeat(239) + "…", data: { tool: "Bash", command: "npm test", status: "completed", exitCode: 0 } },
+  ];
+  assert.deepEqual(JSON.parse(json.out), { ...JSON.parse((await crane(store, "show", id, "--json")).out), events: expected });
+  for (const event of expected) assert.ok(json.out.split("\n").some((line) => line.trim().replace(/,$/, "") === JSON.stringify(event)));
+  assert.deepEqual(JSON.parse((await crane(store, "show", id, "--json", "--compact", "--tail", "0")).out).events, []);
+});
+
+test("cli: default show still displays the last six non-tool events and the full activity count", async (t) => {
+  const { store, task } = setup();
+  t.after(() => store.close());
+  const { id } = task("failed");
+  for (let i = 1; i <= 7; i++) store.addEvent(id, "note", `Trace note ${i}`);
+  store.addEvent(id, "tool", "Trace tool call");
+  const result = await crane(store, "show", id);
+  assert.equal(result.code, 0, result.err);
+  assert.match(result.out, new RegExp(`Activity  ${store.listEvents(id).length}\\n`));
+  assert.deepEqual(result.out.match(/Trace note \d/g), [2, 3, 4, 5, 6, 7].map((i) => `Trace note ${i}`));
+  assert.doesNotMatch(result.out, /Trace tool call/);
+  assert.ok(result.out.includes(`… crane show ${id} --events for all of it`));
+  assert.match((await crane(store, "show", id, "--events")).out, /Trace tool call/);
+});
+
+test("cli: show rejects malformed filters", async (t) => {
+  const { store, task } = setup();
+  t.after(() => store.close());
+  const { id } = task("failed");
+  const invalid = [["--type", "blocked,"], ["--tail", "-1"], ["--tail", "1.5"], ["--since", "oops"], ["--since", "9007199254740992"]] as const;
+  for (const [flag, value] of invalid) {
+    const result = await crane(store, "show", id, "--json", flag, value);
+    assert.equal(result.code, 1);
+    assert.match(result.err, new RegExp(`${flag} expects`));
+    assert.equal(result.out, "");
+  }
+});
+
 test("cli: goals supports research, feedback, exact-version approval, progress and cancellation", async () => {
   const { store, repo } = setup();
   const dir = mkdtempSync(join(tmpdir(), "crane-goal-cli-"));

@@ -27,7 +27,8 @@ export function craneCliRules(command: string | null): string[] {
 export function craneCliBrief(command: string | null | undefined): string {
   if (!command) return "";
   return [
-    `To investigate Crane's own tasks, such as an earlier task's activity log, use the running factory's CLI with its read-only commands. \`${command} tasks --all --json\` lists tasks with their status, branch and worktree (add \`-n 500\` for more than 50). \`${command} show <id> --events\` prints a task's report, runs, blocked commands and full activity log, including every tool call, and \`${command} show <id> --json\` prints the same records as JSON.`,
-    "Only `tasks` and `show` are allowed; commands that change Crane's state belong to the operator and are refused. Use this CLI rather than `npm run crane` from a checkout, and don't open Crane's database directly.",
+    `Use the running factory's CLI: \`${command} tasks --all --json\` lists tasks (add \`-n 500\` for more than 50), and \`${command} show <id> --events\` or \`${command} show <id> --json\` reads a task's log.`,
+    "Either log mode supports `--type blocked,error`, `--since <eventId>`, `--tail <n>` and `--compact` for one line per event.",
+    "Only `tasks` and `show` are allowed. Avoid `npm run crane` and direct database access.",
   ].join(" ");
 }

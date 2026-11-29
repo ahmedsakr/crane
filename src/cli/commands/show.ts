@@ -29,6 +29,15 @@ import * as ui from "../ui.js";
 import { nextSteps } from "./next-steps.js";
 import { postmortemCrewLabel, repoName } from "./shared.js";
 
+interface ShowOptions {
+  events?: boolean;
+  json?: boolean;
+  type?: Set<string>;
+  tail?: number;
+  since?: number;
+  compact?: boolean;
+}
+
 export function registerShow(program: Command, ctx: CliContext): void {
   program
     .command("show")
@@ -36,24 +45,57 @@ export function registerShow(program: Command, ctx: CliContext): void {
     .argument("<id>")
     .option("-e, --events", "show the full activity log")
     .option("--json", "print the task, its runs, blocked commands and every event as JSON")
-    .action((id: string, opts: { events?: boolean; json?: boolean }) => (opts.json ? showTaskJson(ctx, id) : showTask(ctx, id, opts)));
+    .option("--type <types>", "show comma-separated event types, such as blocked,error", eventTypes)
+    .option("--tail <n>", "show the last n matching events", (value) => eventNumber(value, "--tail"))
+    .option("--since <eventId>", "show events after this ID", (value) => eventNumber(value, "--since"))
+    .option("--compact", "show one line per event with its ID, type, message and key data")
+    .action((id: string, opts: ShowOptions) => (opts.json ? showTaskJson(ctx, id, opts) : showTask(ctx, id, opts)));
+}
+
+function eventTypes(value: string): Set<string> {
+  const types = value.split(",").map((type) => type.trim());
+  if (types.some((type) => !type)) ui.fail("--type expects a comma-separated list of event types");
+  return new Set(types);
+}
+
+function eventNumber(value: string, flag: string): number {
+  const n = Number(value);
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(n)) ui.fail(`${flag} expects a non-negative integer`);
+  return n;
+}
+
+function selectEvents(events: TaskEvent[], { type, since, tail }: ShowOptions): TaskEvent[] {
+  const matching = type || since !== undefined
+    ? events.filter((event) => (since === undefined || event.id > since) && (!type || type.has(event.type)))
+    : events;
+  return tail === undefined ? matching : matching.slice(Math.max(0, matching.length - tail));
 }
 
 /** Everything `--events` shows, as records: what agents read to investigate a task. */
-function showTaskJson({ store }: CliContext, id: string): void {
+function showTaskJson({ store }: CliContext, id: string, opts: ShowOptions): void {
   const task = store.getTask(id) ?? ui.fail(`No task ${id}`);
   const blocked = store.blockedTools({ taskId: task.id, ...(task.repoId ? { repoId: task.repoId } : {}) });
-  console.log(JSON.stringify({
+  const details = {
     task,
     goal: store.goalForTask(task.id),
     prerequisites: store.prerequisiteStates(task),
     runs: store.listRuns(task.id),
     blocked,
-    events: store.listEvents(task.id),
-  }, null, 2));
+  };
+  const { since, ...selection } = opts;
+  const events = selectEvents(store.listEvents(task.id, since), selection);
+  if (!opts.compact) {
+    console.log(JSON.stringify({ ...details, events }, null, 2));
+    return;
+  }
+  // Keep the JSON envelope and put each compact event on its own line.
+  const rows = events.map((event) => `    ${JSON.stringify(compactEvent(event))}`);
+  const activity = rows.length ? `[\n${rows.join(",\n")}\n  ]` : "[]";
+  const header = JSON.stringify(details, null, 2).slice(0, -2);
+  console.log(`${header},\n  "events": ${activity}\n}`);
 }
 
-function showTask({ store, actions }: CliContext, id: string, opts: { events?: boolean }): void {
+function showTask({ store, actions }: CliContext, id: string, opts: ShowOptions): void {
   const task = store.getTask(id) ?? ui.fail(`No task ${id}`);
   const all = opts.events ?? false;
   const runs = store.listRuns(task.id);
@@ -75,7 +117,7 @@ function showTask({ store, actions }: CliContext, id: string, opts: { events?: b
     ...reportLines(store, task),
     ...(all ? runLines(runs) : []),
     ...blockedLines(blocked),
-    ...activityLines(task.id, events, all),
+    ...activityLines(task.id, events, opts),
     "",
     ...mergeErrorLines(merge, main),
     ...(next.length ? [ui.hint(...next) + "\n"] : []),
@@ -224,11 +266,51 @@ function blockedLines(blocked: BlockedTool[]): string[] {
 }
 
 /** The last few events without tool calls, or every event with `--events`. */
-function activityLines(taskId: string, events: TaskEvent[], all: boolean): string[] {
-  const shown = all ? events : events.filter((e) => e.type !== "tool").slice(-6);
-  const lines = [ui.section("Activity", events.length), ...shown.map((e) => "  " + ui.eventLine(e))];
-  if (!all && events.length > shown.length) lines.push(ui.dim(`  … crane show ${taskId} --events for all of it`));
+function activityLines(taskId: string, events: TaskEvent[], opts: ShowOptions): string[] {
+  const full = opts.events || opts.compact || opts.type || opts.since !== undefined || opts.tail !== undefined;
+  const shown = full ? selectEvents(events, opts) : events.filter((e) => e.type !== "tool").slice(-6);
+  const format = opts.compact ? compactEventLine : ui.eventLine;
+  const lines = [ui.section("Activity", full ? shown.length : events.length), ...shown.map((e) => "  " + format(e))];
+  if (!full && events.length > shown.length) lines.push(ui.dim(`  … crane show ${taskId} --events for all of it`));
   return lines;
+}
+
+function compactEvent({ id, type, message, data }: TaskEvent) {
+  const command = eventDataRecord(data?.command);
+  const refusal = eventDataRecord(data?.refusal);
+  const guard = eventDataRecord(data?.guard);
+  const result = eventDataRecord(data?.result);
+  const fields = {
+    tool: data?.tool,
+    command: command?.command ?? data?.command,
+    status: command?.status ?? data?.status,
+    exitCode: command?.exitCode ?? result?.exitCode ?? data?.exitCode,
+    isError: result?.isError,
+    category: guard?.category,
+    overridable: guard?.overridable,
+    source: refusal?.source,
+    reason: refusal?.reason,
+  };
+  const short: Record<string, string | number | boolean> = {};
+  for (const [key, value] of Object.entries(fields)) {
+    if (typeof value === "string") short[key] = eventText(value, 120);
+    else if (typeof value === "number" || typeof value === "boolean") short[key] = value;
+  }
+  return { id, type, message: eventText(message, 240), ...(Object.keys(short).length ? { data: short } : {}) };
+}
+
+function eventDataRecord(value: unknown): Record<string, unknown> | undefined {
+  if (value && typeof value === "object" && !Array.isArray(value)) return value as Record<string, unknown>;
+}
+
+function eventText(value: string, length: number): string {
+  return ui.truncate(value.replace(/\s+/g, " ").trim(), length);
+}
+
+function compactEventLine(event: TaskEvent): string {
+  const { id, type, message, data } = compactEvent(event);
+  const fields = Object.entries(data ?? {}).map(([key, value]) => `${key}=${JSON.stringify(value)}`);
+  return [`${id} ${type} ${message}`, ...fields].join(" ");
 }
 
 function mergeErrorLines(merge: MergeOutcome | null, main: string): string[] {
