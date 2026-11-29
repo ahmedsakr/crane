@@ -34,7 +34,7 @@ function setup(crew: string[]) {
   const store = new Store(join(mkdtempSync(join(tmpdir(), "crane-claims-")), "crane.db"));
   const repo = store.addRepo({ path: "/repo" });
   for (const id of ["a-one", "a-two"]) store.upsertAgent({ id, name: id, driver: "simulated" });
-  store.setPostmortemSettings({ driver: null, model: null, effort: null, crew });
+  store.setPostmortemSettings({ ...store.postmortemSettings(), crew });
   const task = (title: string, extra: { assignee?: string; postmortemOf?: string }) =>
     store.createTask({ kind: "maintenance", title, brief: "", repoId: repo.id, autonomy: "observe", ...extra }).id;
   const ids = {

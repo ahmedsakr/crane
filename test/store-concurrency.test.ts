@@ -117,6 +117,7 @@ test("store: claiming a merge holds the write lock across its read, so another p
 
 test("store: recording a finished merge holds the write lock across its read, so a landed merge isn't reported as failed", () => {
   const { file, store, task } = setup();
+  store.setPostmortemSettings({ ...store.postmortemSettings(), when: "always" });
   store.updateTask(task.id, { status: "merging" });
   const other = otherProcessWritesBefore(file, store, "UPDATE tasks SET worktree");
   try {

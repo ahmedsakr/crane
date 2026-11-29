@@ -76,6 +76,7 @@ export type {
   DriverName,
   DriverSettings,
   PostmortemSettings,
+  PostmortemWhen,
   DriverInfo,
 } from "./drivers.js";
 export type {
@@ -123,6 +124,7 @@ export {
   driverLabel,
   EFFORT_LEVELS,
   MODEL_SUGGESTIONS,
+  POSTMORTEM_WHEN_LABEL,
   isTunable,
   settingsLabel,
   choosableDrivers,

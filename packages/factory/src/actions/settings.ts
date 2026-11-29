@@ -1,6 +1,9 @@
 import { isTunable, type PostmortemSettings, type RetentionSettings } from "@crane/contracts";
 import type { Store } from "@crane/storage";
-import { checkDriver, checkDriverSettings, normalizeDriverSetting } from "../action-inputs.js";
+import {
+  checkDriver, checkDriverSettings, checkPostmortemCostThreshold, checkPostmortemWhen, normalizeDriverSetting,
+  type PostmortemInput,
+} from "../action-inputs.js";
 
 export function configureRetention(store: Store, input: RetentionSettings): RetentionSettings {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Expected retention settings");
@@ -17,13 +20,15 @@ export function configureRetention(store: Store, input: RetentionSettings): Rete
  * post-mortem. `crew` names who runs them, and applies to those already waiting;
  * an empty list leaves them to any active member.
  */
-export function configurePostmortem(store: Store, input: { driver?: string | null; model?: string | null; effort?: string | null; crew?: string[] }): PostmortemSettings {
+export function configurePostmortem(store: Store, input: PostmortemInput): PostmortemSettings {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Expected post-mortem settings");
   const saved = store.postmortemSettings();
   const driver = input.driver === undefined ? saved.driver : checkDriver(input.driver);
   const changed = driver !== saved.driver;
   const crew = input.crew === undefined ? saved.crew : checkPostmortemCrew(store, input.crew);
-  const next = { driver, model: changed ? null : saved.model, effort: changed ? null : saved.effort, crew };
+  const when = input.when === undefined ? saved.when : checkPostmortemWhen(input.when);
+  const costThresholdUsd = input.costThresholdUsd === undefined ? saved.costThresholdUsd : checkPostmortemCostThreshold(input.costThresholdUsd);
+  const next = { driver, model: changed ? null : saved.model, effort: changed ? null : saved.effort, crew, when, costThresholdUsd };
   if (driver && isTunable(driver)) {
     const tuning = checkDriverSettings(driver, input);
     if (tuning.model !== undefined) next.model = tuning.model || null;

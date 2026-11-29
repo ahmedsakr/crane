@@ -455,7 +455,7 @@ test("cli: post-mortem crew is set by name, shown, kept by other changes, and re
     assert.match(set.out, /Run by Jib, Hoist \(on-call\)|Run by Hoist \(on-call\), Jib/);
     assert.deepEqual(store.postmortemCrew(), ["a-hoist", "a-jib"]);
     assert.match((await crane(store, "agents")).out, /On-call · default: factory default · runs post-mortems/);
-    assert.equal((await crane(store, "agents", "postmortem", "--agent", "codex")).code, 0);
+    assert.equal((await crane(store, "agents", "postmortem", "--agent", "codex", "--when", "always")).code, 0);
     assert.deepEqual(store.postmortemCrew(), ["a-hoist", "a-jib"], "changing the agent keeps the crew");
     for (const bad of ["ghost", "jib,ghost", " , "]) {
       assert.equal((await crane(store, "agents", "postmortem", "--crew", bad)).code, 1, bad);
@@ -470,6 +470,27 @@ test("cli: post-mortem crew is set by name, shown, kept by other changes, and re
     assert.deepEqual(store.postmortemCrew(), []);
     assert.match(reset.out, /Run by any active member/);
   } finally { store.close(); }
+});
+
+test("cli: post-mortem policy and run cost threshold can be viewed and changed", async (t) => {
+  const { store } = setup();
+  t.after(() => store.close());
+  const run = (...opts: string[]) => crane(store, "agents", "postmortem", ...opts);
+  const initial = await run();
+  assert.equal(initial.code, 0);
+  assert.match(initial.out, /When there was friction/);
+  assert.match(initial.out, /\$5 USD/);
+  for (const [when, label] of [["always", "After every merge"], ["off", "Off"], ["friction", "When there was friction"]]) {
+    const saved = await run("--when", when!, "--cost-threshold", "1.25");
+    assert.equal(saved.code, 0, saved.err);
+    const read = await run();
+    assert.match(read.out, new RegExp(`Post-mortems: ${label}`));
+    assert.match(read.out, /\$1.25 USD/);
+  }
+  assert.equal((await run("--when", "later", "--cost-threshold", "2")).code, 1);
+  assert.equal((await run("--when", "off", "--cost-threshold", "oops")).code, 1);
+  assert.equal(store.postmortemSettings().when, "friction");
+  assert.equal(store.postmortemSettings().costThresholdUsd, 1.25);
 });
 
 test("cli: recurring crew schedules add, list, update pre-approval, pause, resume and remove", async () => {

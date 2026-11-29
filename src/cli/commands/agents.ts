@@ -4,6 +4,7 @@ import {
   EFFORT_LEVELS,
   MAINTENANCE_ROLE,
   MAINTENANCE_ROLES,
+  POSTMORTEM_WHEN_LABEL,
   driverLabel,
   errorMessage,
   settingsLabel,
@@ -189,19 +190,27 @@ function registerAgentSettings(agents: Command, { actions }: CliContext): void {
 function registerPostmortem(agents: Command, { store, actions }: CliContext): void {
   agents
     .command("postmortem")
-    .description("Show or set who runs post-mortems and the defaults for new ones")
+    .description("Show or set when and how post-mortems run")
+    .option("--when <mode>", "when to queue a post-mortem: always, friction, or off")
+    .option("--cost-threshold <usd>", "a run above this cost counts as friction")
     .option("--agent <agent>", "agent name, or default to keep the merged task's agent")
     .option("--model <model>", "model name or alias, or default to follow the agent's settings")
     .option("--effort <level>", "effort level for the chosen agent, or default to follow its settings")
     .option("--crew <members>", "comma-separated crew members who run them, active or on-call, or default for any active member")
-    .action((opts: { agent?: string; model?: string; effort?: string; crew?: string }) => {
+    .action((opts: { agent?: string; model?: string; effort?: string; crew?: string; when?: string; costThreshold?: string }) => {
       try {
         const defaults = opts.agent !== undefined || opts.model !== undefined || opts.effort !== undefined;
         const crew = opts.crew === undefined ? undefined : parsePostmortemCrew(store, opts.crew);
-        const s = defaults || crew ? actions.configurePostmortem({ driver: opts.agent, model: opts.model, effort: opts.effort, crew }) : actions.postmortemSettings();
-        console.log(`  Post-mortems: ${s.driver ? driverLabel(s.driver) : "merged task's agent"} · ${settingsLabel(s) ?? "agent settings"}`);
+        const policy = opts.when !== undefined || opts.costThreshold !== undefined;
+        const costThresholdUsd = opts.costThreshold === undefined ? undefined : Number(opts.costThreshold.trim() || NaN);
+        const s = defaults || crew || policy
+          ? actions.configurePostmortem({ driver: opts.agent, model: opts.model, effort: opts.effort, crew, when: opts.when, costThresholdUsd })
+          : actions.postmortemSettings();
+        console.log(`  Post-mortems: ${POSTMORTEM_WHEN_LABEL[s.when]}`);
+        console.log(`  Run cost threshold for friction: $${s.costThresholdUsd} USD`);
         console.log(`  Run by ${postmortemCrewLabel(store, s.crew)}`);
-        if (defaults) ui.ok("Defaults saved for newly queued post-mortems.");
+        console.log(`  ${s.driver ? driverLabel(s.driver) : "Merged task's agent"} · ${settingsLabel(s) ?? "Agent settings"}`);
+        if (defaults || policy) ui.ok("Settings saved for future merges.");
         if (crew) ui.ok("Saved who runs post-mortems. It applies to those already waiting too.");
       } catch (err) { ui.fail(errorMessage(err)); }
     });
