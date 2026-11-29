@@ -1,5 +1,6 @@
 import { visualReviewPending, type Task } from "@crane/contracts";
 import { api } from "../../lib/api";
+import { UnmetAcceptance } from "./AcceptanceSection";
 import type { TaskActions } from "./task-actions";
 import { decisionHeading, decisionText } from "./task-view";
 
@@ -20,6 +21,7 @@ export function DecisionBar({ task, main, mergeError, unmet, actions }: {
       <div className="decision-copy">
         <strong>{decisionHeading(branch, mergeError, main)}</strong>
         <span>{decisionText({ branch, mergeError, main, unmet })}</span>
+        {unmet > 0 && <UnmetAcceptance task={task} />}
       </div>
       <div className="decision-actions">
         <button className="btn btn-quiet" disabled={busy} onClick={() => run("reject", () => api.reject(task.id), "Declined")}>

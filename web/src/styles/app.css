@@ -1224,15 +1224,29 @@ a.row:hover .row-title {
   color: var(--concrete);
   border-color: color-mix(in srgb, var(--concrete) 30%, transparent);
 }
+.decision-copy {
+  min-width: 0;
+}
 .decision-copy strong {
   display: block;
   font-family: var(--font-display);
   font-size: 18px;
   letter-spacing: -0.02em;
 }
-.decision-copy span {
+.decision-copy > span {
   font-size: 14px;
   opacity: 0.72;
+}
+.decision-acceptance {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.decision-acceptance .acceptance-item {
+  border-color: color-mix(in srgb, currentColor 25%, transparent);
+}
+.decision-acceptance .acceptance-item .evidence {
+  color: inherit;
+  opacity: 0.8;
 }
 .decision-actions {
   display: flex;
