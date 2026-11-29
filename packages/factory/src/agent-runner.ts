@@ -51,7 +51,9 @@ async function runWithRetry(deps: AgentRunnerDeps, driver: AgentDriver, ctx: Run
       resumeSession,
       commandEvidence: store.commandEvidence(ctx.task.id),
       priorRefusals: store.priorRefusals(ctx.task.id),
-      siblingTasks: ctx.repo && !ctx.job ? await siblingTasksFor(store, ctx.task, ctx.repo) : undefined,
+      siblingTasks: ctx.repo && !ctx.job && !ctx.task.postmortemOf
+        ? await siblingTasksFor(store, ctx.task, ctx.repo)
+        : undefined,
       prerequisites: !ctx.job && ctx.task.prerequisites.length ? store.prerequisiteStates(ctx.task) : undefined,
       postmortemPrompt: !ctx.job && ctx.task.postmortemOf ? store.postmortemPrompt(ctx.task.postmortemOf) : undefined,
     });

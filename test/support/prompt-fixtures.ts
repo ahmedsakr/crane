@@ -1,4 +1,4 @@
-import type { RunContext } from "@crane/agent-protocol";
+import type { RunContext, SiblingTask } from "@crane/agent-protocol";
 import type { CommandEvidence, Repo, Task, TaskEvent } from "@crane/contracts";
 
 const timestamp = "2026-01-01T10:00:00.000Z";
@@ -98,13 +98,14 @@ export function promptContext(): RunContext {
     craneCli: "/factory/crane/bin/crane.js",
     logDirectory: `${cwd}/.crane-logs-budget`,
     prerequisites: [{ id: "t-foundation", title: "Build the agent driver foundation", status: "merged", met: true }],
-    siblingTasks: Array.from({ length: 40 }, (_, id) => ({
+    // Keep the queued and branch-carrying rows from the original measurement fixture.
+    siblingTasks: Array.from({ length: 40 }, (_, id): SiblingTask => ({
       id: `t-sibling-${id}`,
       title: `Review the prompt and validation behavior for agent scenario ${id}`,
       status: id % 2 === 0 ? "approved" : "queued",
       branch: id % 2 === 0 && id % 4 !== 0 ? `crane/review-agent-scenario-${id}` : null,
       hasCommits: id % 2 === 0 && id % 4 !== 0,
-    })),
+    })).filter(({ status, branch }) => status !== "approved" || branch !== null),
     commandEvidence: commandEvidence(),
     priorRefusals: Array.from({ length: 20 }, (_, id) => refusal(id + 1)),
   };
