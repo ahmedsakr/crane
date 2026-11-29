@@ -4,12 +4,13 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { craneHome, factoryRoot } from "@crane/backend-runtime";
 import type { Store } from "@crane/storage";
-import { driverSettings, isAvailable } from "./drivers.js";
+import { isAvailable, taskDriverSettings } from "./drivers.js";
 import { sleep } from "./run-limits.js";
 import { siblingTasksFor } from "./task-context.js";
 import { prepareAgentLogs } from "./agent-logs.js";
 import { RemoteDriver } from "./remote/driver.js";
 import { isLaneMember } from "./runner-lane.js";
+import { noteRetryRouting } from "./retry-routing.js";
 
 export interface AgentRunnerDeps {
   store: Store;
@@ -101,6 +102,13 @@ export async function runAgent(
 ): Promise<RunResult> {
   const { store } = deps;
   await requireAvailable(driver, ctx);
+  // Read at the start of every run, so a change on the Crew page applies to the next one.
+  const { model, effort } = taskDriverSettings(store, ctx.task, driver.name);
+  const runnerId = driver instanceof RemoteDriver ? driver.runnerId : null;
+  if (ctx.task.retryOf && !ctx.job) {
+    const current = store.getTask(ctx.task.id) ?? ctx.task;
+    noteRetryRouting(store, current, { driver: driver.name, runnerId, effort }, true);
+  }
   // Lane slots aren't crew, so they have no agents row to update.
   if (!isLaneMember(agentId)) store.setAgentDriver(agentId, driver.name);
   const runId = store.startRun({
@@ -108,19 +116,16 @@ export async function runAgent(
     kind: ctx.job?.kind ?? "work",
     agentId,
     driver: driver.name,
-    runnerId: driver instanceof RemoteDriver ? driver.runnerId : null,
+    runnerId,
+    effort,
   });
   let usage: RunUsage | null = null;
   // A driver can report more than once in a run (a failed resume, then a fresh session), so add them up.
   const onUsage = (u: RunUsage) => {
     usage = addRunUsage(usage, u);
   };
-  // Read at the start of every run, so a change on the Crew page applies to the next one without a restart.
-  const { model, effort } = driverSettings((k) => store.getSetting(k), driver.name);
   // Like the driver settings, so the operator's command decisions for the repo apply from the next run.
   const tools = ctx.repo ? store.repoTools(ctx.repo.id) : null;
-  // Task overrides belong to their chosen driver, including after a restart.
-  const taskSettings = ctx.task.driver === driver.name ? ctx.task : null;
   try {
     const result = await runWithRetry(deps, driver, {
       ...ctx,
@@ -130,8 +135,8 @@ export async function runAgent(
       craneHome: craneHome(),
       craneCli: factoryCli(),
       maxTurns: deps.maxTurns || undefined,
-      model: taskSettings?.model ?? taskSettings?.driverSettings?.model ?? model ?? undefined,
-      effort: taskSettings?.effort ?? taskSettings?.driverSettings?.effort ?? effort ?? undefined,
+      model: model ?? undefined,
+      effort: effort ?? undefined,
     });
     store.finishRun(runId, "succeeded", usage);
     return result;

@@ -2,6 +2,7 @@ import { errorMessage, visualReviewPending, type Task, type TaskStatus } from "@
 import type { Store } from "@crane/storage";
 import { git } from "@crane/backend-runtime";
 import { removeWorktree } from "../git.js";
+import { selectedRetryRoute } from "../retry-routing.js";
 import { claimDecision, needTask, requireStatus, type Decision } from "./tasks.js";
 
 /** Record candidate inspection or an explicit waiver; task pre-approval also authorizes waivers. */
@@ -68,13 +69,20 @@ export async function approve(store: Store, id: string, note?: string, opts: { m
  * takes it back.
  */
 export function preApprove(store: Store, id: string, note?: string): Task {
+  return store.transaction(() => recordPreApproval(store, id, note), { immediate: true });
+}
+
+function recordPreApproval(store: Store, id: string, note?: string): Task {
   const m = needTask(store, id);
   if (note !== undefined && typeof note !== "string") throw new Error("Note must be text");
   if (m.autonomy === "observe") throw new Error(`Task ${m.id} is investigate-only, so it has nothing to merge`);
   if (m.status === "needs_review") throw new Error(`Task ${m.id} is already waiting for review. Approve it instead`);
   if (m.preApprovedAt) throw new Error(`Task ${m.id} is already pre-approved`);
   if (!store.setPreApproval(m.id, true)) throw new Error(`Task ${m.id} isn't queued or running, so it can't be pre-approved`);
-  store.addEvent(m.id, "operator", note ? `Pre-approved: ${note}` : "Pre-approved", { preApproved: true });
+  store.addEvent(m.id, "operator", note ? `Pre-approved: ${note}` : "Pre-approved", {
+    preApproved: true,
+    ...(m.retryOf ? { retryRoute: selectedRetryRoute(store, m) } : {}),
+  });
   return needTask(store, id);
 }
 

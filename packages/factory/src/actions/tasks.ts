@@ -26,6 +26,7 @@ import {
   type TaskRun,
 } from "../action-inputs.js";
 import { checkInheritedRunner, requireExistingRunnerOwner, resolveTaskRunner } from "./runners.js";
+import { noteRetryRouting, retryRun, selectedRetryRoute } from "../retry-routing.js";
 
 export function needTask(store: Store, id: string): Task {
   const m = store.getTask(id);
@@ -220,8 +221,8 @@ export function cancel(store: Store, id: string): Task {
 }
 
 /**
- * Run a task again as a new one. It keeps the agent the operator chose for
- * it, unless `driver` names another (null or "default" for the factory's default).
+ * Run a task again as a new one. Keep its chosen or last used agent unless
+ * `driver` overrides it (null or "default" leaves selection to the factory).
  */
 export function retry(store: Store, id: string, opts: { driver?: string | null } = {}): Task {
   // One transaction, so a goal can't adopt the task between the check and the retry.
@@ -242,7 +243,7 @@ export function retryTask(store: Store, id: string, opts: TaskRunOptions = {}): 
 
 function queueRetry(store: Store, m: Task, opts: TaskRunOptions): Task {
   checkInheritedRunner(store, m.runnerId);
-  const run = nextRun(m, opts);
+  const run = retryRun(store, m, opts);
   const tuned = opts.model !== undefined || opts.effort !== undefined;
   // A maintenance run goes back to the member it was started for.
   const next = store.createTask({ kind: m.kind, title: m.title, brief: m.brief, repoId: m.repoId, autonomy: m.autonomy,
@@ -252,8 +253,9 @@ function queueRetry(store: Store, m: Task, opts: TaskRunOptions): Task {
     retryOf: m.id,
     // The same gates, but not a waiver: that approved the scope of the earlier run only.
     prerequisites: m.prerequisites, acceptance: m.acceptance, acceptanceChecks: m.acceptanceChecks, lookouts: m.lookouts });
-  const on = opts.driver !== undefined || tuned ? ` on ${runLabel(run)}` : "";
+  const on = run.driver || opts.driver !== undefined || tuned ? ` on ${runLabel(run)}` : "";
   store.addEvent(m.id, "operator", `Retried as ${next.id}${on}`, { taskId: next.id });
+  noteRetryRouting(store, next, selectedRetryRoute(store, next));
   return next;
 }
 

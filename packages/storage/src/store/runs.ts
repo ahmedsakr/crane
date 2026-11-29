@@ -4,13 +4,13 @@ import { toRun, type Row } from "./rows.js";
 import { now } from "./shared.js";
 
 /** A run about to start. `runnerId` names the container it runs on; absent or null is the factory's own crew. */
-export type NewRun = { taskId: string; kind: RunKind; agentId: string | null; driver: string; runnerId?: string | null };
+export type NewRun = { taskId: string; kind: RunKind; agentId: string | null; driver: string; runnerId?: string | null; effort?: string | null };
 
 // What each agent run cost.
 export function startRun(store: Store, input: NewRun): number {
   const info = store.db
-    .prepare("INSERT INTO runs(task_id, kind, agent_id, driver, runner_id, started_at) VALUES(?, ?, ?, ?, ?, ?)")
-    .run(input.taskId, input.kind, input.agentId, input.driver, input.runnerId ?? null, now());
+    .prepare("INSERT INTO runs(task_id, kind, agent_id, driver, runner_id, effort, started_at) VALUES(?, ?, ?, ?, ?, ?, ?)")
+    .run(input.taskId, input.kind, input.agentId, input.driver, input.runnerId ?? null, input.effort ?? null, now());
   return Number(info.lastInsertRowid);
 }
 
