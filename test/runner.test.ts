@@ -162,6 +162,8 @@ function fakeClaude(t: TestContext) {
   writeFileSync(bin, `#!/usr/bin/env node
 const fs = require("node:fs");
 if (process.argv.includes("--version")) { console.log("1.0.0"); process.exit(0); }
+// Probes such as --help run in the test's own cwd: only a real -p run edits its worktree.
+if (!process.argv.includes("-p")) process.exit(0);
 fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ argv: process.argv, env: process.env }));
 fs.writeFileSync("from-claude.txt", "edited on the container\\n");
 for (const m of ${JSON.stringify(CLAUDE_FRESH_RUN)}) console.log(JSON.stringify(m));
