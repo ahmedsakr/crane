@@ -41,8 +41,26 @@ export interface FactoryOptions {
 const STOP_GRACE_MS = 3500;
 /** Leave room for tick jitter within the six-second freshness window. */
 const HEARTBEAT_MS = 3000;
-const STOPPED_MESSAGE = "Stopped with the factory. Back in the queue to pick up where it left off";
 const EXPIRED_MESSAGE = "Its container stopped answering, so its job expired. Back in the queue to pick up where it left off";
+
+export type FactoryStopCause =
+  | { kind: "rebuild"; head: string }
+  | { kind: "operator" }
+  | { kind: "signal"; signal: "SIGTERM" }
+  | { kind: "supervisor" }
+  | { kind: "requested" }
+  | { kind: "unexpected" };
+
+function stopMessage(cause: FactoryStopCause): string {
+  switch (cause.kind) {
+    case "rebuild": return `Stopped with the factory to rebuild Crane at ${cause.head}`;
+    case "operator": return "Stopped with the factory after an operator interrupt (SIGINT)";
+    case "signal": return `Stopped with the factory after receiving ${cause.signal}`;
+    case "supervisor": return "Stopped with the factory during supervisor shutdown";
+    case "requested": return "Stopped with the factory after a shutdown request";
+    case "unexpected": return "The factory stopped unexpectedly";
+  }
+}
 
 /**
  * The factory floor. Keeps a crew of agents busy: each idle agent claims the
@@ -54,6 +72,7 @@ export class Factory {
   private running = new Map<string, AbortController>(); // taskId -> abort
   private inflight = new Set<Promise<void>>(); // every work() and merge() under way
   private stopping = false;
+  private stopCause: FactoryStopCause = { kind: "requested" };
   private busy = new Set<string>(); // agentIds
   /** Only the factory writes agent state; operator choices remain in the store. */
   private agentStates = new Map<string, { state: AgentState; taskId: string | null }>();
@@ -115,7 +134,7 @@ export class Factory {
       timeLimitMin: this.timeLimitMin,
       log: this.log,
       recording: (write) => this.recording(write),
-      requeueStopped: (taskId) => this.requeue(taskId, STOPPED_MESSAGE),
+      requeueStopped: (taskId) => this.requeueStopped(taskId, this.stopCause),
       taskEnded: (status) => this.sweeper.taskEnded(status),
       remote: { pollMs: opts.remotePollMs ?? 1000 },
     };
@@ -157,7 +176,7 @@ export class Factory {
     // the factory was down stays running too, for its lane to apply them.
     this.kept.clear();
     for (const m of this.store.listTasks({ status: ["running"] })) {
-      if (!this.requeue(m.id, "The factory stopped unexpectedly. Back in the queue to pick up where it left off")) {
+      if (!this.requeueStopped(m.id, { kind: "unexpected" })) {
         const returned = waitingReturn(this.store, m.id);
         this.store.addEvent(m.id, "note", returned
           ? "The factory restarted after its container returned its work"
@@ -181,9 +200,10 @@ export class Factory {
    * back in the queue with their worktree and agent session, and merges wait
    * to run again, so the next factory carries on where this one stopped.
    */
-  async stop(opts: { graceMs?: number } = {}) {
+  async stop(opts: { graceMs?: number; cause?: FactoryStopCause } = {}) {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    if (!this.stopping && opts.cause) this.stopCause = opts.cause;
     this.stopping = true;
     // The reason tells a container's run to leave its job working, for the next factory.
     for (const ac of this.running.values()) ac.abort(new FactoryStopping());
@@ -197,7 +217,7 @@ export class Factory {
     clearTimeout(timeout);
     // Anything still winding down is requeued now, before the process exits under it.
     for (const id of this.running.keys()) {
-      if (!id.startsWith("merge:")) this.requeue(id, STOPPED_MESSAGE);
+      if (!id.startsWith("merge:")) this.requeueStopped(id, this.stopCause);
     }
     this.store.setSetting(HEARTBEAT_KEY, "0");
   }
@@ -208,7 +228,11 @@ export class Factory {
    * with commits not yet applied, stays running instead, for its lane to pick
    * up again; that returns false.
    */
-  private requeue(taskId: string, message: string): boolean {
+  private requeueStopped(taskId: string, cause: FactoryStopCause): boolean {
+    return this.requeue(taskId, `${stopMessage(cause)}. Back in the queue to pick up where it left off`, cause);
+  }
+
+  private requeue(taskId: string, message: string, cause?: FactoryStopCause): boolean {
     const task = this.store.getTask(taskId);
     if (task?.status !== "running") return true;
     if (task.runnerId && keptJob(this.store, taskId)) {
@@ -217,7 +241,7 @@ export class Factory {
     }
     this.store.closeUnresolvedCommands(taskId);
     this.store.updateTask(taskId, { status: "queued", agentId: null });
-    this.store.addEvent(taskId, "status", message, { status: "queued" });
+    this.store.addEvent(taskId, "status", message, { status: "queued", ...(cause && { stopCause: cause }) });
     return true;
   }
 
@@ -346,7 +370,7 @@ export class Factory {
         continue;
       }
       // Its job ended while nobody waited on it (cancelled, say): it runs again from the queue.
-      if (this.requeue(taskId, STOPPED_MESSAGE)) {
+      if (this.requeue(taskId, "Its container job ended before the task could resume. Back in the queue to pick up where it left off")) {
         this.kept.delete(taskId);
         continue;
       }

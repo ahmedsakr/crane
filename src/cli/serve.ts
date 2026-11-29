@@ -3,7 +3,7 @@ import pc from "picocolors";
 import type { AgentDriver } from "@crane/agent-protocol";
 import type { Store } from "@crane/storage";
 import { checkExposure, createApp, type AppOptions, type ExposureCheck } from "@crane/http-server";
-import { Factory } from "@crane/factory/runtime";
+import { Factory, type FactoryStopCause } from "@crane/factory/runtime";
 import { factoryIsRunning } from "@crane/factory/state";
 import { DEFAULT_DRIVER_KEY } from "@crane/factory/settings";
 import { isAvailable, resolveDefaultDriver, sharedDrivers } from "@crane/factory/runtime";
@@ -12,6 +12,7 @@ import { DEFAULT_HOST } from "@crane/backend-runtime";
 import * as ui from "./ui.js";
 import { errorMessage } from "@crane/contracts";
 import { loadTls, type TlsOptions } from "./tls.js";
+import { requestedStop, signalStopCause } from "./shutdown.js";
 
 /** Take the dashboard's port. A port in use rejects here, rather than as an uncaught `error` event later. */
 function listen(options: Parameters<typeof honoServe>[0]): Promise<ServerType> {
@@ -54,6 +55,15 @@ function exposureOrFail(store: Store, opts: ServeOptions): ExposureCheck {
 }
 
 export async function serve(store: Store, opts: ServeOptions) {
+  let running: { factory: Factory; server: ServerType } | undefined;
+  handleShutdown(store, () => running);
+  const { factory, server, banner } = await prepareServe(store, opts);
+  running = { factory, server };
+  factory.start();
+  await printBanner(banner);
+}
+
+async function prepareServe(store: Store, opts: ServeOptions) {
   let tls: ReturnType<typeof loadTls>;
   try { tls = loadTls(opts); } catch (error) { ui.fail(errorMessage(error)); }
   if (factoryIsRunning(store)) {
@@ -86,10 +96,8 @@ export async function serve(store: Store, opts: ServeOptions) {
     log,
     buildDashboard,
   });
-  factory.start();
-
-  await printBanner({ store, factory, driver, others, port: opts.port, hostname, exposure, buildDashboard, tls: !!tls });
-  handleShutdown(store, factory, server);
+  const banner = { store, factory, driver, others, port: opts.port, hostname, exposure, buildDashboard, tls: !!tls };
+  return { factory, server, banner };
 }
 
 /** Save the address for CLI links after listening succeeds; clear any old address when serving without one. */
@@ -162,23 +170,32 @@ async function printBanner({ store, factory, driver, others, port, hostname, exp
   console.log(`\n${ui.hint(['crane do "…"', "in another terminal, to give it work"])}\n`);
 }
 
-function handleShutdown(store: Store, factory: Factory, server: ServerType) {
+function handleShutdown(store: Store, current: () => { factory: Factory; server: ServerType } | undefined) {
   let stopping = false;
-  const shutdown = async () => {
-    // A second Ctrl-C exits at once. The next factory still requeues whatever was running.
-    if (stopping) process.exit(130);
+  const shutdown = async (cause: FactoryStopCause) => {
     stopping = true;
+    const running = current();
+    if (!running) process.exit(0);
     const working = store.listTasks({ status: ["running"] }).length;
     console.log(ui.dim("\nStopping the factory…"));
     if (working) {
       const tasks = working === 1 ? "1 running task picks up where it" : `${working} running tasks pick up where they`;
       console.log(ui.dim(`  ${tasks} left off when the factory starts again.`));
     }
-    await factory.stop();
-    server.close();
+    await running.factory.stop({ cause });
+    running.server.close();
     store.close();
     process.exit(0);
   };
-  process.on("SIGINT", shutdown);
-  process.on("SIGTERM", shutdown);
+  const onSignal = (signal: "SIGINT" | "SIGTERM") => {
+    // A second Ctrl-C exits at once. The next factory still requeues whatever was running.
+    if (stopping) process.exit(130);
+    void shutdown(signalStopCause(signal));
+  };
+  process.on("SIGINT", onSignal);
+  process.on("SIGTERM", onSignal);
+  if (process.send) process.on("message", (message: unknown) => {
+    const cause = requestedStop(message);
+    if (cause && !stopping) void shutdown(cause);
+  });
 }

@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import type { spawn } from "node:child_process";
 import { launchCommand, serveArguments, supervise, type StartChild, type StartRuntime } from "../src/cli/start.js";
+import { requestedStop, type SupervisedStop } from "../src/cli/shutdown.js";
 
 function fixture() {
   const controller = new AbortController();
   const events: string[] = [];
+  const stops: (SupervisedStop | undefined)[] = [];
   const logs: string[] = [];
   const state = {
     head: "a".repeat(40), builds: 0, waits: 0,
@@ -18,10 +20,11 @@ function fixture() {
     let finish!: (result: { code: number | null; signal?: NodeJS.Signals }) => void;
     let stopped = false;
     const done = new Promise<{ code: number | null; signal?: NodeJS.Signals }>(resolve => { finish = resolve; });
-    const stop = () => {
+    const stop = (cause?: SupervisedStop) => {
       if (!stopped) {
         stopped = true;
         events.push(`stop:${kind}`);
+        stops.push(cause);
         finish({ code: 0 });
       }
       return done;
@@ -43,7 +46,7 @@ function fixture() {
     wait: async () => { state.waits++; state.onWait(); },
     log: message => logs.push(message),
   };
-  return { state, events, logs, controller, run: () => supervise(runtime, controller.signal), runtime };
+  return { state, events, stops, logs, controller, run: () => supervise(runtime, controller.signal), runtime };
 }
 
 test("start forwards every serve option, including zero limits and dashboard opt-out", () => {
@@ -77,6 +80,7 @@ test("start builds initially, ignores unchanged HEAD, and stops before rebuildin
   };
   assert.equal(await f.run(), 0);
   assert.deepEqual(f.events, ["build", "serve", "stop:serve", "build", "serve", "stop:serve"]);
+  assert.deepEqual(f.stops, [{ kind: "rebuild", head: "b".repeat(40) }, { kind: "supervisor" }]);
   assert.equal(f.state.builds, 2);
 });
 
@@ -144,17 +148,23 @@ test("start does not launch serve when interrupted during a build or a restart",
   assert.deepEqual(g.events, ["build", "serve", "stop:serve"]);
 });
 
-function processFixture(build: boolean) {
+function processFixture(build: boolean, sendError: Error | null = null) {
   const controller = new AbortController();
   const signals: string[] = [];
+  const messages: unknown[] = [];
   const child = Object.assign(new EventEmitter(), {
     pid: 12345,
+    connected: !build,
+    send: (message: unknown, callback: (error: Error | null) => void) => {
+      messages.push(message);
+      callback(sendError);
+    },
     kill: (signal: string) => { signals.push(signal); return true; },
   });
   const launch = ((command: string, args: string[], options: unknown) => {
     assert.equal(command, "fixture");
     assert.deepEqual(args, ["arg"]);
-    assert.deepEqual(options, { cwd: "/fixture", stdio: "inherit", detached: process.platform !== "win32" });
+    assert.deepEqual(options, { cwd: "/fixture", stdio: build ? "inherit" : ["inherit", "inherit", "inherit", "ipc"], detached: process.platform !== "win32" });
     return child;
   }) as unknown as typeof spawn;
   const kill = ((pid: number, signal: string) => {
@@ -165,20 +175,31 @@ function processFixture(build: boolean) {
   const managed = launchCommand({
     command: "fixture", args: ["arg"], cwd: "/fixture", signal: controller.signal, build, launch, killGroup: kill,
   });
-  return { controller, child, managed, signals };
+  return { controller, child, managed, signals, messages };
 }
 
 test("start shutdown asks serve to stop gracefully and bounds an unresponsive child", async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const f = processFixture(false);
-  f.controller.abort();
-  assert.deepEqual(f.signals, ["SIGTERM"]);
+  f.controller.abort("SIGINT");
+  assert.deepEqual(f.messages.map(requestedStop), [{ kind: "operator" }]);
   const stopping = f.managed.stop();
-  assert.deepEqual(f.signals, ["SIGTERM"], "repeated stop is idempotent");
+  assert.equal(f.messages.length, 1, "repeated stop is idempotent");
   t.mock.timers.tick(10_000);
-  assert.deepEqual(f.signals, ["SIGTERM", process.platform === "win32" ? "SIGKILL" : "group:SIGKILL"]);
+  assert.deepEqual(f.signals, [process.platform === "win32" ? "SIGKILL" : "group:SIGKILL"]);
   f.child.emit("exit", null, "SIGKILL");
   assert.deepEqual(await stopping, { code: null, signal: "SIGKILL" });
+});
+
+test("start sends the full rebuild commit and falls back to SIGTERM if delivery fails", async () => {
+  const f = processFixture(false, new Error("IPC channel closed"));
+  const cause = { kind: "rebuild", head: "b".repeat(40) } as const;
+  const stopping = f.managed.stop(cause);
+  assert.deepEqual(f.messages.map(requestedStop), [cause]);
+  assert.deepEqual(f.signals, ["SIGTERM"]);
+  f.child.emit("exit", 0, null);
+  assert.equal((await stopping).code, 0);
+  assert.equal(requestedStop({ type: "crane:stop", cause: { kind: "rebuild", head: "invalid" } }), undefined);
 });
 
 test("start cancels the build process group and clears its forced-stop timer on exit", async t => {

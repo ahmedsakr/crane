@@ -5,6 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { factoryRoot } from "../application.js";
 import type { ServeOptions } from "./serve.js";
+import { shutdownRequest, signalStopCause, type SupervisedStop } from "./shutdown.js";
 
 const exec = promisify(execFile);
 const POLL_MS = 1000;
@@ -13,7 +14,7 @@ const STOP_TIMEOUT_MS = 10_000;
 interface Outcome { code: number | null; signal?: NodeJS.Signals | null; error?: string }
 export interface StartChild {
   done: Promise<Outcome>;
-  stop(): Promise<Outcome>;
+  stop(cause?: SupervisedStop): Promise<Outcome>;
 }
 export interface StartRuntime {
   head(): Promise<string>;
@@ -55,7 +56,7 @@ export async function supervise(runtime: StartRuntime, signal: AbortSignal): Pro
     }
     return 0;
   } finally {
-    await state.active?.stop();
+    await state.active?.stop({ kind: "supervisor" });
   }
 }
 
@@ -63,7 +64,7 @@ export async function supervise(runtime: StartRuntime, signal: AbortSignal): Pro
 async function rebuild(runtime: StartRuntime, signal: AbortSignal, state: SuperviseState, head: string): Promise<RebuildStep> {
   if (state.active) {
     runtime.log(`Commit ${head.slice(0, 12)} detected. Stopping the factory before rebuilding…`);
-    await state.active.stop();
+    await state.active.stop({ kind: "rebuild", head });
     state.active = undefined;
     state.serverExit = undefined;
   }
@@ -105,7 +106,7 @@ export interface LaunchOptions {
 export function launchCommand(options: LaunchOptions): StartChild {
   const { command, args, cwd, signal, build, launch = spawn, killGroup = process.kill } = options;
   const grouped = process.platform !== "win32";
-  const child = launch(command, args, { cwd, stdio: "inherit", detached: grouped });
+  const child = launch(command, args, { cwd, stdio: build ? "inherit" : ["inherit", "inherit", "inherit", "ipc"], detached: grouped });
   let finished = false;
   let stopping: Promise<Outcome> | undefined;
   let timer: NodeJS.Timeout | undefined;
@@ -128,15 +129,22 @@ export function launchCommand(options: LaunchOptions): StartChild {
     child.once("error", error => finish({ code: null, error: error.message }));
     child.once("exit", (code, signal) => finish({ code, signal }));
   });
-  const stop = () => {
+  const stop = (cause: SupervisedStop = { kind: "supervisor" }) => {
     if (!finished && !stopping) {
       stopping = done;
-      kill(false);
+      if (child.connected) {
+        child.send(shutdownRequest(cause), error => {
+          if (error && !finished) kill(false);
+        });
+      } else kill(false);
       timer = setTimeout(() => kill(true), STOP_TIMEOUT_MS);
     }
     return done;
   };
-  onAbort = () => { void stop(); };
+  onAbort = () => {
+    const reason: unknown = signal.reason;
+    void stop(reason === "SIGINT" || reason === "SIGTERM" ? signalStopCause(reason) : { kind: "supervisor" });
+  };
   signal.addEventListener("abort", onAbort, { once: true });
   if (signal.aborted) onAbort();
   return { done, stop };
@@ -166,7 +174,7 @@ export async function start(opts: ServeOptions): Promise<number> {
     throw new Error("crane start needs a Crane source checkout with dependencies installed. Use crane serve for an installed package.");
   }
   const controller = new AbortController();
-  const shutdown = () => controller.abort();
+  const shutdown = (signal: "SIGINT" | "SIGTERM") => controller.abort(signal);
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
   try {
