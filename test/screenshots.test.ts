@@ -122,7 +122,7 @@ test("screenshots: UI instructions respect investigate-only and sandbox restrict
       }
       assert.match(prompt, /Your sandbox has no network/);
     }
-    assert.match(resumePrompt(), /If you built or changed UI/);
+    assert.doesNotMatch(resumePrompt(), /If you built or changed UI/, "a resumed session already holds the screenshot brief");
   } finally { store.close(); }
 });
 

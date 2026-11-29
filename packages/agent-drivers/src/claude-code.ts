@@ -195,7 +195,7 @@ export class ClaudeCodeDriver implements AgentDriver {
       label: this.label,
       args: claudeArgs(ctx, autonomy, tools, { resume, guard, isolation }),
       env,
-      prompt: resume ? resumePrompt(ctx, { commandAccess: guard?.access, checkHandle: checkHandleFor(autonomy) }) : userPrompt(ctx.task, ctx.job, ctx),
+      prompt: resume ? resumePrompt(ctx) :userPrompt(ctx.task, ctx.job, ctx),
       resume,
       stream: new ClaudeStream(ctx, tools, resume, guard),
       ctx,

@@ -39,7 +39,7 @@ test("durable refusals reach every phase, resumed and fresh fallback prompts", (
         assert.ok(prompt.includes(`"eventId":${event.id}`));
         assert.match(prompt, /"reason":null/);
         assert.match(prompt, /missing reason remains unknown/);
-        assert.match(prompt, /marker scan as unavailable rather than substituting Grep/);
+        assert.match(prompt, /including an equivalent native-tool call/);
         assert.doesNotMatch(prompt, /other-secret-command/);
       }
       assert.match(systemPrompt(task, null, job), /equivalent native-tool call/);

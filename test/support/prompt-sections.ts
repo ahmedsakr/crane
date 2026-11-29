@@ -1,6 +1,6 @@
 import {
   AUTONOMY_BRIEF, FILE_EDIT_BRIEF, KIND_BRIEF, SANDBOX_BRIEF, SANDBOXED_AUTONOMY_BRIEF,
-  SCREENSHOT_BRIEF, VALIDATION_BRIEF, blockedBrief, checkHandleBrief,
+  blockedBrief, checkHandleBrief, screenshotBrief, validationBrief,
 } from "../../packages/agent-drivers/src/prompt-briefs.js";
 import { craneCliBrief } from "../../packages/agent-drivers/src/crane-cli.js";
 import type { PromptOptions } from "../../packages/agent-drivers/src/prompts.js";
@@ -56,13 +56,14 @@ export function systemBoundaries(opts: PromptOptions, inspect = false): Boundary
     ["Narration", "Narrate briefly"],
     ["Blocked commands", blockedBrief({ ...opts, inspect })],
     ["Sandbox", SANDBOX_BRIEF],
-    ["Validation", VALIDATION_BRIEF],
+    ["Validation", validationBrief(opts.checkHandle)],
     ["Validation", "Do not start validation in this editing phase."],
     ["Configured checks", "After you finish, Crane runs these checks itself,"],
     ["Check handle", checkHandleBrief(opts.checkHandle)],
     ["Crane CLI", craneCliBrief(opts.craneCli)],
     ["File edits", FILE_EDIT_BRIEF],
-    ["Screenshots", SCREENSHOT_BRIEF.split("\n\n")[0]!],
+    // The factory repository's first paragraph extends the generic one.
+    ["Screenshots", screenshotBrief(false).split("\n\n")[0]!],
     ["Screenshots", "Capture any required screenshots in the validation phase"],
     ["Report instructions", "When you are finished, end your final message"],
   ];

@@ -39,12 +39,11 @@ function claudeSections(ctx: RunContext, resume = false): PromptSection[] {
     checks: ctx.checks, commandAccess: ctx.commandAccess, checkHandle: inspect ? undefined : checkHandle,
     craneCli: craneCliCommand(ctx.craneCli) ?? undefined,
   };
-  const resumeOpts = { commandAccess: opts.commandAccess, checkHandle: opts.checkHandle };
   const system = systemPrompt(ctx.task, ctx.repo, ctx.job, opts);
   return [
     section("System prompt", system, "Role", systemBoundaries(opts, inspect)),
     resume
-      ? section("Resume prompt", resumePrompt(ctx, resumeOpts), "Session recovery", resumeBoundaries(resumeOpts))
+      ? section("Resume prompt", resumePrompt(ctx), "Session recovery", resumeBoundaries(opts))
       : section("User prompt", userPrompt(ctx.task, ctx.job, ctx), "Task brief", userBoundaries),
   ];
 }
