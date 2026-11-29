@@ -164,7 +164,8 @@ test("screenshots: factory collects a modifying task's attachments before review
     assert.equal(report.screenshots?.length, 1);
     assert.deepEqual(readScreenshot(modifying.id, report.screenshots![0]!.path)?.bytes, png);
     assert.deepEqual(report.changedFiles, ["ui.txt"]);
-    assert.equal(report.validation?.length, 2, "collecting attachments preserves earlier factory validation");
+    // The earlier result, then Crane's whitespace check and the configured check on this candidate.
+    assert.equal(report.validation?.length, 3, "collecting attachments preserves earlier factory validation");
     assert.equal(report.validation?.[0]?.commit, "previous");
     assert.equal(store.getTask(observe.id)!.status, "done");
     assert.deepEqual(store.getTask(observe.id)!.report!.screenshots, []);

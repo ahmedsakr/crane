@@ -287,7 +287,7 @@ test("merge: interrupted resolver validation recovers committed edits and retain
   });
   assert.equal(result.commit, checkpoint);
   assert.equal(gates, 2, "approval gates still run before checks and landing");
-  assert.equal(validations, 3, "both resolver validations and the external merge check run");
+  assert.equal(validations, 4, "both resolver validations, Crane's whitespace check and the external merge check run");
 });
 
 for (const changed of ["base", "task", "workspace"] as const) {
@@ -547,7 +547,8 @@ test("merge: if origin moves mid-merge, it starts over instead of forcing", asyn
     task,
     workdir: wt,
     emit,
-    recordValidation: run => checked.push(run.commit),
+    // Crane's whitespace check runs on each resolved candidate too; this counts the configured ones.
+    recordValidation: run => { if (!run.command?.startsWith("git diff --check ")) checked.push(run.commit); },
     resolveConflicts: async ({ cwd, files }) => {
       calls++;
       // While the agent works, someone else pushes. The first push must be refused.
@@ -804,7 +805,8 @@ test("factory: a task goes from work to review to merged and pushed, through a c
     await actions.approve(t.id);
     await until(() => !["merging"].includes(store.getTask(t.id)!.status), "merge");
     const done = store.getTask(t.id)!;
-    assert.deepEqual(done.report?.validation?.map(r => [r.phase, r.status]), [["review", "passed"], ["merge", "passed"]]);
+    // Crane's whitespace check runs on the candidate, and again on the merge its resolver edited.
+    assert.deepEqual(done.report?.validation?.map(r => [r.phase, r.status]), [["review", "passed"], ["review", "passed"], ["merge", "passed"], ["merge", "passed"]]);
     assert.equal(done.report?.validation?.at(-1)?.commit, sh(origin, "rev-parse", "main"));
     const events = store.listEvents(t.id);
     assert.equal(done.status, "merged", events.map((e) => e.message).join("\n"));
@@ -890,7 +892,8 @@ test("factory: a pre-approved UI task waives visual review and lands once its ch
     assert.equal(done.visualReview?.status, "waived");
     assert.ok(events.some(e => e.message === "Visual review waived by pre-approval"));
     assert.equal(sh(origin, "show", "main:page.html"), "<h1>Greeting</h1>");
-    assert.deepEqual(done.report?.validation?.map(r => [r.phase, r.status]), [["review", "passed"], ["merge", "passed"]]);
+    // Crane's whitespace check, then the configured one. A merge git built alone doesn't repeat it.
+    assert.deepEqual(done.report?.validation?.map(r => [r.phase, r.status]), [["review", "passed"], ["review", "passed"], ["merge", "passed"]]);
     assert.match(sh(origin, "show", `main:.crane-simulated/${t.id}.md`), /Add a greeting/);
     await until(() => store.listAgents().every((a) => a.state === "idle"), "cleanup");
   } finally {

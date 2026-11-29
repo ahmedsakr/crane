@@ -63,7 +63,9 @@ async function interruptedDuringChecks(opts: { preApprove?: boolean } = {}) {
 test("review checkpoint: a restart resumes the remaining checks without the agent", async () => {
   const s = await interruptedDuringChecks();
   const before = s.store.getTask(s.task.id)!;
-  assert.deepEqual(before.reviewCheckpoint?.passed, [s.first]);
+  const whitespace = before.report?.validation?.[0];
+  assert.match(whitespace?.command ?? "", /^git diff --check [0-9a-f]{40}\.\.HEAD$/, "Crane's whitespace check ran first");
+  assert.deepEqual(before.reviewCheckpoint?.passed, [whitespace!.command, s.first], "its pass is in the checkpoint");
   s.release();
   const driver = new CountingDriver(2);
   const factory = new Factory(s.store, driver, { crewSize: 1, tickMs: 10 });
@@ -73,11 +75,13 @@ test("review checkpoint: a restart resumes the remaining checks without the agen
     const done = s.store.getTask(s.task.id)!;
     assert.equal(driver.runs, 0, "the agent isn't resumed");
     assert.deepEqual(s.logged(), ["first", "second", "second"], "only the interrupted check runs again");
-    assert.deepEqual(done.report?.validation?.map((r) => [r.command, r.status]), [[s.first, "passed"], [s.second, "passed"]]);
+    assert.deepEqual(done.report?.validation?.map((r) => [r.command, r.status]),
+      [[whitespace!.command, "passed"], [s.first, "passed"], [s.second, "passed"]], "the unchanged candidate reuses its whitespace result");
+    assert.deepEqual(done.report?.validation?.[0], whitespace, "the recorded result, not a new run");
     assert.equal(done.report?.summary, before.report?.summary, "the agent's report is kept");
     assert.equal(done.visualReview?.commit, before.visualReview?.commit);
     assert.equal(done.reviewCheckpoint, null, "it ends with the work run");
-    assert.ok(s.store.listEvents(s.task.id).some((e) => /resuming on .* without it: 1 already passed/.test(e.message)));
+    assert.ok(s.store.listEvents(s.task.id).some((e) => /resuming on .* without it: 2 already passed/.test(e.message)));
   } finally {
     await factory.stop();
     s.store.close();
@@ -136,7 +140,7 @@ test("review checkpoint: cancelling resumed checks stops them and records no ver
     const done = s.store.getTask(s.task.id)!;
     assert.equal(done.status, "cancelled");
     assert.equal(driver.runs, 0);
-    assert.deepEqual(done.report?.validation?.map((r) => r.command), [s.first], "nothing recorded for the stopped check");
+    assert.deepEqual(done.report?.validation?.slice(1).map((r) => r.command), [s.first], "nothing recorded for the stopped check");
   } finally {
     await factory.stop();
     s.store.close();
@@ -150,8 +154,8 @@ test("review checkpoint: merge checks still run in full after reused review resu
   factory.start();
   try {
     await until(() => s.store.getTask(s.task.id)?.status === "merged", "the merge");
-    const phases = s.store.getTask(s.task.id)!.report!.validation!.map((r) => [r.phase, r.command]);
-    assert.deepEqual(phases, [["review", s.first], ["review", s.second], ["merge", s.first], ["merge", s.second]]);
+    const phases = s.store.getTask(s.task.id)!.report!.validation!.slice(1).map((r) => [r.phase, r.command]);
+    assert.deepEqual(phases, [["review", s.first],["review", s.second], ["merge", s.first], ["merge", s.second]]);
   } finally {
     await factory.stop();
     s.store.close();

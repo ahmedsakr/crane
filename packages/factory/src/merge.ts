@@ -7,6 +7,7 @@ import { fetchForMerge } from "./merge-fetch.js";
 import { fixableFailures, fixFailedChecks } from "./merge-fixes.js";
 import { g, identity, isAncestor, newestDefault, remoteFor, revParse, succeeds, why } from "./merge-git.js";
 import { MergeError, prepareDependencies, type MergeBase, type MergeRequest } from "./merge-request.js";
+import { checkWhitespace } from "./whitespace-check.js";
 
 export { dependencyInputs } from "./merge-conflicts.js";
 export { isTransientFetchFailure } from "./merge-fetch.js";
@@ -219,14 +220,15 @@ interface CheckFailure {
  * candidate that passed.
  */
 async function verifyCandidate(req: MergeRequest, base: MergeBase, candidate: Candidate): Promise<Candidate> {
-  const failure = await checkCandidate(req, candidate);
+  const resolved = !!candidate.commit && await revParse(req.workdir, resolutionRef(req.task.id)) === candidate.head;
+  const failure = await checkCandidate(req, candidate, resolved ? base.sha : null);
   if (!failure) return candidate;
   const failed = fixableFailures(failure.runs);
   if (!candidate.commit || !req.fixChecks || req.signal?.aborted || !failed.length) throw failure.error;
   const commit = await fixFailedChecks(req, { commit: candidate.commit, base, branchSha: candidate.branchSha }, failed);
   stopIfAborted(req.signal);
   const fixed = await describeCandidate(req.workdir, base, commit, candidate.branchSha);
-  const again = await checkCandidate(req, fixed);
+  const again = await checkCandidate(req, fixed, base.sha);
   if (again) {
     req.emit("note", "Merge checks still fail after the agent's fix");
     throw again.error;
@@ -234,8 +236,13 @@ async function verifyCandidate(req: MergeRequest, base: MergeBase, candidate: Ca
   return fixed;
 }
 
-/** Gate, prepare and check one candidate. Returns what failed, or null when it may land. */
-async function checkCandidate(req: MergeRequest, { head, tree, branchSha, changedFiles }: Candidate): Promise<CheckFailure | null> {
+/**
+ * Gate, prepare and check one candidate. Returns what failed, or null when it
+ * may land. A candidate an agent edited, by resolving conflicts or fixing
+ * checks, also gets Crane's whitespace check against `whitespaceBase`; the
+ * task's own changes already had it as a review check.
+ */
+async function checkCandidate(req: MergeRequest, { head, tree, branchSha, changedFiles }: Candidate, whitespaceBase: string | null): Promise<CheckFailure | null> {
   const { workdir, signal } = req;
   // Fail before expensive validation when this candidate needs an operator's
   // decision. Each remote-moved retry must authorize its own candidate.
@@ -250,11 +257,17 @@ async function checkCandidate(req: MergeRequest, { head, tree, branchSha, change
     runs.push(run);
     req.recordValidation?.(run);
   };
+  // A whitespace failure still runs the configured checks, so a fixer hears about everything at once.
+  const whitespace = await checkWhitespace(workdir, whitespaceBase, "merge", record, { signal }).then(() => null, (error: unknown) => {
+    if (signal?.aborted) throw error;
+    return { error };
+  });
   try {
     await runChecks(workdir, req.checks ?? [], "merge", record, { signal });
   } catch (error) {
     return { error, runs };
   }
+  if (whitespace) return { error: whitespace.error, runs };
   stopIfAborted(signal);
   await req.verifyVisualReview?.(head, tree, branchSha, changedFiles);
   return null;

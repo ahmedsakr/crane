@@ -66,7 +66,7 @@ export const TEST_GROUPS: readonly TestGroup[] = [
     suites: suites(
       "acceptance-checks", "factory-elapsed", "idle-factory", "live-diff", "merge-fetch-retry",
       "merge-fixes", "merge", "postmortem", "process-trees", "remote-dispatch", "review-checkpoint", "runner-lane",
-      "runner-jobs", "storage-diagnostics", "work-run", "worktree-base", "worktrees",
+      "runner-jobs", "storage-diagnostics", "whitespace-check", "work-run", "worktree-base", "worktrees",
     ),
   },
   {
@@ -143,7 +143,7 @@ export const AUDITED_FILESYSTEM = new Set([
     "merge", "merge-fetch-retry", "merge-fixes", "overview", "postmortem", "prerequisites", "process-trees",
     "queue", "refusal-context", "remote-dispatch", "restart", "retention", "review-checkpoint", "runner", "runner-jobs", "scheduling", "screenshots", "serve",
     "store-claims", "store-concurrency", "store-core", "store-runners", "task-context", "tls", "tls-socket", "visual-review",
-    "worktree-base", "worktrees",
+    "whitespace-check", "worktree-base", "worktrees",
   ),
   "test/support/auth-e2e.ts",
   "test/support/fake-agents.ts",

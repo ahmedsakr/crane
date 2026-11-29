@@ -37,6 +37,7 @@
     "../../task-context.test.ts",
     "../../task-draft.test.ts",
     "../../visual-review-prompts.test.ts",
+    "../../whitespace-check.test.ts",
     "../../work-run.test.ts",
     "../../worktree-base.test.ts",
     "../../worktrees.test.ts"
