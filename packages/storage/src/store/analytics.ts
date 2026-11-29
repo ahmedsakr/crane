@@ -1,16 +1,18 @@
 import type Database from "better-sqlite3";
-import { SHIPPED_STATUSES, UNSHIPPED_STATUSES, type Analytics, type TaskKind, type TaskStatus } from "@crane/contracts";
+import { SHIPPED_STATUSES, UNSHIPPED_STATUSES, runTokens, type Analytics, type RunPurpose, type TaskKind, type TaskStatus } from "@crane/contracts";
 import type { Store } from "../store.js";
 import { localDayStart, type Row } from "./rows.js";
 
 type TaskSpend = Analytics["topTasks"][number];
+type PurposeSpend = Analytics["byPurpose"][number];
 const iso = (ms: number) => new Date(ms).toISOString();
 
 function queryRuns(db: Database.Database, prevFrom: number): Row[] {
   return db.prepare(
     `SELECT r.task_id, r.driver, r.cost_usd, r.cost_status, r.input_tokens, r.output_tokens, r.cache_read_tokens, r.cache_write_tokens,
-                r.finished_at, t.title, t.status, t.kind, t.repo_id
+                r.finished_at, r.kind AS run_kind, t.title, t.status, t.kind, t.repo_id, t.autonomy, t.postmortem_of, g.goal_id
          FROM runs r JOIN tasks t ON t.id = r.task_id
+         LEFT JOIN goal_tasks g ON g.task_id = t.id
          WHERE r.outcome != 'running' AND r.finished_at >= ?`,
   ).all(iso(prevFrom)) as Row[];
 }
@@ -23,6 +25,7 @@ function emptyTotals(days: number, nowMs: number) {
     tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     perTask: new Map<string, TaskSpend>(),
     perAgent: new Map<string, { usd: number; tasks: Set<string> }>(),
+    perPurpose: new Map<RunPurpose, PurposeSpend>(),
     spendUsd: 0, prevSpendUsd: 0, runs: 0, unknownCostRuns: 0,
   };
 }
@@ -48,15 +51,38 @@ function addTaskSpend(perTask: Totals["perTask"], r: Row) {
   task.runs++;
 }
 
+function runPurpose(r: Row): RunPurpose {
+  if (r.run_kind === "resolve_conflicts" || r.run_kind === "fix_checks") return r.run_kind;
+  if (r.postmortem_of != null) return "postmortem";
+  // Goal research revisions retain their links, and delivery tasks use write autonomy.
+  if (r.autonomy === "observe") return r.goal_id != null ? "goal_research" : "research";
+  return "implementation";
+}
+
+function addRunUsage(totals: Totals, r: Row, usd: number) {
+  const inputTokens = r.input_tokens as number;
+  const outputTokens = r.output_tokens as number;
+  const cacheReadTokens = r.cache_read_tokens as number;
+  const cacheWriteTokens = r.cache_write_tokens as number;
+  totals.tokens.input += inputTokens;
+  totals.tokens.output += outputTokens;
+  totals.tokens.cacheRead += cacheReadTokens;
+  totals.tokens.cacheWrite += cacheWriteTokens;
+  const purpose = runPurpose(r);
+  const spend = totals.perPurpose.get(purpose) ?? { purpose, usd: 0, runs: 0, totalTokens: 0, cacheReadTokens: 0 };
+  spend.usd += usd;
+  spend.runs++;
+  spend.totalTokens += runTokens({ inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens });
+  spend.cacheReadTokens += cacheReadTokens;
+  totals.perPurpose.set(purpose, spend);
+}
+
 function addCurrentRun(totals: Totals, r: Row, at: number) {
   const usd = r.cost_usd as number;
   totals.spendUsd += usd;
   totals.runs++;
   if (r.cost_status === "unknown") totals.unknownCostRuns++;
-  totals.tokens.input += r.input_tokens as number;
-  totals.tokens.output += r.output_tokens as number;
-  totals.tokens.cacheRead += r.cache_read_tokens as number;
-  totals.tokens.cacheWrite += r.cache_write_tokens as number;
+  addRunUsage(totals, r, usd);
   const bucket = totals.daily.get(localDayStart(at));
   if (bucket) {
     bucket.usd += usd;
@@ -122,6 +148,7 @@ function shapeAnalytics(totals: Totals, days: number, nowMs: number, repoNames: 
     byKind: groupTasks(tasks, (t) => t.kind).map(({ key, ...s }) => ({ kind: key, ...s })),
     byAgent: [...totals.perAgent].map(([driver, s]) => ({ driver, usd: s.usd, tasks: s.tasks.size }))
       .sort((a, b) => b.usd - a.usd || a.driver.localeCompare(b.driver)),
+    byPurpose: [...totals.perPurpose.values()].sort((a, b) => b.usd - a.usd || a.purpose.localeCompare(b.purpose)),
     topTasks: tasks.filter((t) => t.usd > 0).sort((a, b) => b.usd - a.usd).slice(0, 10),
   };
 }

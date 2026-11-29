@@ -17,6 +17,17 @@ export interface SpendSlice {
   tasks: number;
 }
 
+export const RUN_PURPOSE_LABEL = {
+  implementation: "Implementation work",
+  resolve_conflicts: "Conflict resolution",
+  fix_checks: "Merge-check fixes",
+  postmortem: "Post-mortems",
+  goal_research: "Goal research",
+  research: "Other read-only research",
+} as const;
+
+export type RunPurpose = keyof typeof RUN_PURPOSE_LABEL;
+
 /** Spend over a window of days, attributed to when each run finished. */
 export interface Analytics {
   days: number;
@@ -41,6 +52,15 @@ export interface Analytics {
   byKind: (SpendSlice & { kind: TaskKind })[];
   /** Per-run driver attribution; a task can count under more than one agent. Includes zero-cost runs. */
   byAgent: (SpendSlice & { driver: string })[];
+  /** One row per purpose with finished runs, including zero-cost runs. */
+  byPurpose: {
+    purpose: RunPurpose;
+    usd: number;
+    runs: number;
+    /** Input, output, cache reads, and cache writes combined. */
+    totalTokens: number;
+    cacheReadTokens: number;
+  }[];
   /** The most expensive tasks in the window, by what they cost in it. */
   topTasks: (Pick<Task, "id" | "title" | "status" | "kind" | "repoId"> & { usd: number; runs: number })[];
 }

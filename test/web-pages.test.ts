@@ -18,6 +18,7 @@ Object.assign(globalThis, { React });
 const { FileDiff } = await import(new URL("../web/src/components/diff/FileDiff.tsx", import.meta.url).href) as Record<"FileDiff", ComponentType<never>>;
 const { ChangedFiles } = await import(new URL("../web/src/components/diff/ChangedFiles.tsx", import.meta.url).href) as Record<"ChangedFiles", ComponentType<never>>;
 const { DailyChart } = await import(new URL("../web/src/pages/analytics/DailyChart.tsx", import.meta.url).href) as Record<"DailyChart", ComponentType<never>>;
+const { PurposeBreakdown } = await import(new URL("../web/src/pages/analytics/PurposeBreakdown.tsx", import.meta.url).href) as Record<"PurposeBreakdown", ComponentType<never>>;
 const { GoalDecision } = await import(new URL("../web/src/pages/goals/GoalDecision.tsx", import.meta.url).href) as Record<"GoalDecision", ComponentType<never>>;
 const { PlanEditor } = await import(new URL("../web/src/pages/goals/PlanEditor.tsx", import.meta.url).href) as Record<"PlanEditor", ComponentType<never>>;
 const { GoalView } = await import(new URL("../web/src/pages/GoalPage.tsx", import.meta.url).href) as Record<"GoalView", ComponentType<never>>;
@@ -111,6 +112,17 @@ test("the daily chart renders a column per day, and a bar only for days with spe
   assert.equal(html.match(/class="spend-col /g)?.length, 2);
   assert.equal(html.match(/class="spend-bar"/g)?.length, 1);
   assert.ok(!html.includes("spend-tip"), "no tip until a column is hovered");
+});
+
+test("analytics: purpose spend and usage are available in a collapsed table", () => {
+  const html = render(PurposeBreakdown, { rows: [
+    { purpose: "postmortem", usd: 5, runs: 2, totalTokens: 920, cacheReadTokens: 600 },
+    { purpose: "goal_research", usd: 0, runs: 1, totalTokens: 460, cacheReadTokens: 300 },
+  ] });
+  assert.match(html, /<details class="card card-pad spend-details spend-purpose"><summary>Spend by purpose<\/summary>/);
+  assert.match(html, /<th scope="col">Total tokens<\/th><th scope="col">Cache read<\/th>/);
+  assert.match(html, /<th scope="row">Post-mortems<\/th><td class="tabular">\$5\.00<\/td><td class="tabular">2<\/td><td class="tabular">920<\/td><td class="tabular">600<\/td>/);
+  assert.match(html, /<th scope="row">Goal research<\/th><td class="tabular">\$0\.00<\/td><td class="tabular">1<\/td><td class="tabular">460<\/td><td class="tabular">300<\/td>/);
 });
 
 test("repos: check commands ignore blank lines and stray spaces", () => {

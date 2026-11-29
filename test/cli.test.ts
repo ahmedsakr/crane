@@ -60,6 +60,35 @@ function setup() {
   return { store, repo, task };
 }
 
+test("cli: analytics prints spend, runs and token usage by purpose", async (t) => {
+  const { store, repo, task } = setup();
+  t.after(() => store.close());
+  const implementation = task("merged");
+  const postmortem = store.createTask({
+    kind: "maintenance", autonomy: "observe", repoId: repo.id, brief: "", title: "Review the merge", postmortemOf: implementation.id,
+  });
+  const goal = store.createGoal({ repoId: repo.id, title: "Improve the app", outcome: "Improve the app", research: {} },
+    { kind: "repo_feature", autonomy: "observe", repoId: repo.id, brief: "", title: "Research a goal" });
+  const finish = (taskId: string, costUsd: number) => {
+    const id = store.startRun({ taskId, kind: "work", driver: "claude-code", agentId: null });
+    store.finishRun(id, "succeeded", {
+      costUsd, inputTokens: 100, outputTokens: 20, cacheReadTokens: 300, cacheWriteTokens: 40, model: null, turns: 1,
+    });
+  };
+  finish(implementation.id, 1);
+  finish(postmortem.id, 2);
+  finish(postmortem.id, 3);
+  finish(goal.researchTaskId, 0);
+
+  const result = await crane(store, "analytics");
+  assert.equal(result.code, 0, result.err);
+  assert.match(result.out, /By purpose/);
+  assert.match(result.out, /Purpose +Spent +Runs +Total tokens +Cache read/);
+  assert.match(result.out, /Implementation work +\$1\.00 +1 +460 +300/);
+  assert.match(result.out, /Post-mortems +\$5\.00 +2 +920 +600/);
+  assert.match(result.out, /Goal research +\$0\.00 +1 +460 +300/);
+});
+
 test("cli: serve and start reject incomplete and missing TLS files before claiming work", async () => {
   const { store, task } = setup();
   const queued = task("queued", false);

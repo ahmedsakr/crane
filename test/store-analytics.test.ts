@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { RunKind } from "@crane/contracts";
+import { Store } from "@crane/storage";
 import { aggregateAnalytics } from "../packages/storage/src/store/analytics.js";
 import type { Row } from "../packages/storage/src/store/rows.js";
 
@@ -54,8 +56,58 @@ test("analytics aggregation keeps empty local days and zero totals", () => {
   ]));
   assert.equal(totals.perTask.size, 0);
   assert.equal(totals.perAgent.size, 0);
+  assert.equal(totals.perPurpose.size, 0);
   assert.equal(totals.spendUsd, 0);
   assert.equal(totals.prevSpendUsd, 0);
   assert.equal(totals.runs, 0);
   assert.equal(totals.unknownCostRuns, 0);
+});
+
+test("analytics splits finished ledger runs by purpose within the selected window", (t) => {
+  const store = new Store(":memory:");
+  t.after(() => store.close());
+  const now = new Date(2026, 10, 3, 12);
+  const yesterday = new Date(2026, 10, 2, 12);
+  const repo = store.addRepo({ path: "/repo", name: "app" });
+  const researchTask = { kind: "repo_feature", autonomy: "observe", repoId: repo.id, title: "Plan: improve the app", brief: "" } as const;
+  const implementation = store.createTask({ ...researchTask, title: "Implement the change", autonomy: "propose" }).id;
+  const postmortem = store.createTask({ ...researchTask, title: "Review the merge", postmortemOf: implementation }).id;
+  const goal = store.createGoal({ repoId: repo.id, title: "Improve the app", outcome: "Improve the app", research: {} }, researchTask);
+  store.updateTask(goal.researchTaskId, { status: "failed" });
+  store.syncGoals();
+  const revised = store.reviseGoal(goal.id, store.getGoal(goal.id)!.revision, "Try again", researchTask);
+  const research = store.createTask(researchTask).id;
+  const start = (taskId: string, kind: RunKind) => store.startRun({ taskId, kind, driver: "codex", agentId: null });
+  const finish = (taskId: string, kind: RunKind, usd: number, at = now) => {
+    const id = start(taskId, kind);
+    store.finishRun(id, "failed", {
+      costUsd: usd, costStatus: usd === 0 ? "unknown" : "estimated", inputTokens: 100, outputTokens: 20,
+      cacheReadTokens: 300, cacheWriteTokens: 40, model: null, turns: 1,
+    });
+    store.db.prepare("UPDATE runs SET finished_at = ? WHERE id = ?").run(at.toISOString(), id);
+  };
+  finish(implementation, "work", 1);
+  finish(implementation, "resolve_conflicts", 2);
+  finish(implementation, "resolve_conflicts", 3);
+  finish(implementation, "fix_checks", 4);
+  finish(postmortem, "work", 3);
+  finish(goal.researchTaskId, "work", 1);
+  finish(revised.researchTaskId, "work", 1);
+  finish(research, "work", 0);
+  finish(research, "work", 8, yesterday);
+  const running = start(implementation, "work");
+  store.db.prepare("UPDATE runs SET finished_at = ? WHERE id = ?").run(now.toISOString(), running);
+
+  const a = store.analytics(1, now.getTime());
+  assert.deepEqual(a.byPurpose, [
+    { purpose: "resolve_conflicts", usd: 5, runs: 2, totalTokens: 920, cacheReadTokens: 600 },
+    { purpose: "fix_checks", usd: 4, runs: 1, totalTokens: 460, cacheReadTokens: 300 },
+    { purpose: "postmortem", usd: 3, runs: 1, totalTokens: 460, cacheReadTokens: 300 },
+    { purpose: "goal_research", usd: 2, runs: 2, totalTokens: 920, cacheReadTokens: 600 },
+    { purpose: "implementation", usd: 1, runs: 1, totalTokens: 460, cacheReadTokens: 300 },
+    { purpose: "research", usd: 0, runs: 1, totalTokens: 460, cacheReadTokens: 300 },
+  ]);
+  assert.equal(a.prevSpendUsd, 8);
+  assert.equal(a.byPurpose.reduce((sum, row) => sum + row.usd, 0), a.spendUsd);
+  assert.equal(a.byPurpose.reduce((sum, row) => sum + row.runs, 0), a.runs);
 });

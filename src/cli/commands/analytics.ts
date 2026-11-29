@@ -1,4 +1,4 @@
-import { KIND_LABEL, driverLabel, type Analytics } from "@crane/contracts";
+import { KIND_LABEL, RUN_PURPOSE_LABEL, driverLabel, type Analytics } from "@crane/contracts";
 import type { Command } from "commander";
 import pc from "picocolors";
 import type { CliContext } from "../context.js";
@@ -9,7 +9,7 @@ export function registerAnalytics(program: Command, ctx: CliContext): void {
   program
     .command("analytics")
     .alias("spend")
-    .description("What the factory spent, by day, agent, repo, type, and task")
+    .description("What the factory spent, by day, purpose, agent, repo, type, and task")
     .option("-d, --days <n>", "how many days back, today included", "30")
     .action((opts: { days: string }) => showAnalytics(ctx, opts));
 }
@@ -26,6 +26,8 @@ function showAnalytics({ store }: CliContext, opts: { days: string }): void {
     return;
   }
   console.log(headlineLines(a).join("\n"));
+  console.log(ui.section("By purpose"));
+  console.log(purposeLines(a.byPurpose).join("\n"));
   const breakdowns: [string, SpendRow[]][] = [
     ["By agent", a.byAgent.map((r) => ({ label: driverLabel(r.driver), usd: r.usd, tasks: r.tasks }))],
     ["By repo", a.byRepo.map((r) => ({ label: r.name, usd: r.usd, tasks: r.tasks }))],
@@ -43,9 +45,19 @@ function showAnalytics({ store }: CliContext, opts: { days: string }): void {
     }
   }
   console.log(
-    `\n  ${ui.dim("Costs are what each agent reports, at API prices. On a subscription they're an estimate, not a bill. Codex reports tokens only, so its runs count as $0.")}\n`,
+    `\n  ${ui.dim("Costs use agent reports or model-specific estimates at standard API token prices. Unknown costs are excluded from spend.")}\n`,
   );
   console.log(ui.hint(...analyticsHints(a)) + "\n");
+}
+
+function purposeLines(rows: Analytics["byPurpose"]): string[] {
+  const labelWidth = Math.max("Purpose".length, ...rows.map((r) => RUN_PURPOSE_LABEL[r.purpose].length));
+  const line = (label: string, spent: string, runs: string, tokens: string, cacheRead: string) =>
+    `  ${label.padEnd(labelWidth)}  ${spent.padStart(9)}  ${runs.padStart(6)}  ${tokens.padStart(12)}  ${cacheRead.padStart(10)}`;
+  return [
+    ui.dim(line("Purpose", "Spent", "Runs", "Total tokens", "Cache read")),
+    ...rows.map((r) => line(RUN_PURPOSE_LABEL[r.purpose], ui.usd(r.usd), String(r.runs), ui.compact(r.totalTokens), ui.compact(r.cacheReadTokens))),
+  ];
 }
 
 /** How this window compares with the one before it. */

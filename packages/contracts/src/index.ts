@@ -68,10 +68,12 @@ export type {
 export type {
   SpendSlice,
   Analytics,
+  RunPurpose,
   Overview,
   TaskDetail,
   RetentionSettings,
 } from "./overview.js";
+export { RUN_PURPOSE_LABEL } from "./overview.js";
 export type {
   DriverName,
   DriverSettings,
