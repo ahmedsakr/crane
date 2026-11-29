@@ -27,5 +27,5 @@
 
 export { ALWAYS_DENIED } from "./denied.js";
 export { isAllowed, overlapsDenied, suggestRules } from "./permissions.js";
-export { classifyToolCall } from "./guard.js";
-export type { GuardCategory, GuardContext, GuardVerdict } from "./guard.js";
+export { checkRoute, classifyToolCall } from "./guard.js";
+export type { CheckRoute, GuardCategory, GuardContext, GuardVerdict } from "./guard.js";

@@ -28,7 +28,7 @@ export const TEST_GROUPS: readonly TestGroup[] = [
     id: "package-agent-drivers", kind: "package", projects: ["@crane/agent-drivers"],
     suites: suites(
       "agent-process", "agent-streams", "check-handle", "claude-evidence",
-      "command-guard-driver", "command-guard-hook", "crane-cli-access", "inspect-driver-args",
+      "command-guard-checks", "command-guard-driver", "command-guard-hook", "crane-cli-access", "inspect-driver-args",
       "shared-helpers", "simulated-refusals",
     ),
   },
@@ -153,6 +153,6 @@ export const AUDITED_FILESYSTEM = new Set([
   // The root README and manifest are global inputs.
   ...suites("auth-docs", "setup"),
   // These inspect driver source or built artifacts. Their owners include the drivers project.
-  ...suites("check-handle", "command-guard-hook", "guard-refusals"),
+  ...suites("check-handle", "command-guard-checks", "command-guard-hook", "guard-refusals"),
   "test/support/imports.ts",
 ]);

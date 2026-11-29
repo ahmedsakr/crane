@@ -42,6 +42,7 @@
         "{workspaceRoot}/test/agent-streams.test.ts",
         "{workspaceRoot}/test/check-handle.test.ts",
         "{workspaceRoot}/test/claude-evidence.test.ts",
+        "{workspaceRoot}/test/command-guard-checks.test.ts",
         "{workspaceRoot}/test/command-guard-driver.test.ts",
         "{workspaceRoot}/test/command-guard-hook.test.ts",
         "{workspaceRoot}/test/command-guard-inspect.test.ts",

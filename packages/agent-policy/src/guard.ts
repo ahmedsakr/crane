@@ -6,9 +6,11 @@ import { sharedGit } from "./guard-git.js";
 import { readOnlyInspection } from "./guard-inspect.js";
 import { operatorCli, operatorHttp } from "./guard-operator.js";
 import { concealedCode, GUARD_REASONS, machineCategory, outwardCategory, sendsEnvironment } from "./guard-rules.js";
+import { checkRewrite, type CheckRoute } from "./guard-checks.js";
 import type { GuardCategory, GuardCommand, GuardContext, GuardVerdict } from "./guard-types.js";
 
 export type { GuardCategory, GuardContext, GuardVerdict } from "./guard-types.js";
+export type { CheckRoute } from "./guard-checks.js";
 
 function denied(category: GuardCategory, rules: string[] = [], overridable = false): GuardVerdict {
   return { decision: "deny", category, reason: GUARD_REASONS[category], rules, overridable };
@@ -99,4 +101,22 @@ export function classifyToolCall(call: { tool: string; input: Record<string, unk
   if (ctx.profile === "inspect") return inspect ? { ...pass, decision: "allow" } : pass;
   if (ctx.access === "auto") return pass;
   return { ...pass, decision: "allow" };
+}
+
+/**
+ * The check-handle command to run instead of this Bash call, or null. Only for
+ * "Most commands" worktree and job runs, where the hook's allow already skips
+ * the allowlist, and only when the original call and its replacement both
+ * classify as allow. Listed and auto runs keep Claude Code's own rules, which
+ * would judge the replacement rather than the call; nothing refused today is
+ * rewritten, and the rewrite never widens what runs.
+ */
+export function checkRoute(call: { tool: string; input: Record<string, unknown> }, ctx: GuardContext): CheckRoute | null {
+  if (call.tool !== "Bash" || ctx.access !== "most" || ctx.profile === "inspect") return null;
+  const command = typeof call.input.command === "string" ? call.input.command : "";
+  const route = checkRewrite(command, ctx);
+  if (!route) return null;
+  if (classifyToolCall(call, ctx).decision !== "allow") return null;
+  if (classifyToolCall({ tool: "Bash", input: { command: route.command } }, ctx).decision !== "allow") return null;
+  return route;
 }
