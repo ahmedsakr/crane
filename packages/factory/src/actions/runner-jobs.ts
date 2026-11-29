@@ -1,8 +1,7 @@
-import { renameSync, rmSync, writeFileSync } from "node:fs";
 import { RUNNER_LIMITS, type RunnerHeartbeatReply, type RunnerJob } from "@crane/contracts";
 import type { RunnerJobRecord, RunnerRecord } from "@crane/storage";
 import { bundleFor, type OutgoingBundle } from "../remote/bundle.js";
-import { incomingBundlePath } from "../remote/paths.js";
+import { StagedBundle, StagedBundleTooLarge, stageBundleBytes, stageBundleStream } from "../remote/incoming.js";
 import type { JobPayload } from "../remote/payload.js";
 import { saveJobScreenshot } from "../remote/screenshots.js";
 import { acceptedEvents, acceptedHeartbeat, acceptedResult, acceptedSession } from "../remote/untrusted.js";
@@ -92,27 +91,53 @@ function refuseOversized(deps: AccessDeps, job: RunnerJobRecord, bytes: number):
   throw new Error(message);
 }
 
+function refuseObserve(job: RunnerJobRecord): void {
+  if (job.kind === "observe") throw new Error("Investigate-only jobs return no commits");
+}
+
+/**
+ * Stream an uploaded bundle to a temporary file, within the bundle limit, for
+ * `returnJob` to take. The caller calls the result's `remove` once it's done,
+ * whether or not the return succeeded. A failed upload leaves no file.
+ */
+export async function stageJobBundle(deps: AccessDeps, runner: RunnerRecord, jobId: unknown, chunks: AsyncIterable<Uint8Array>): Promise<StagedBundle> {
+  const job = leasedJob(deps, runner, jobId);
+  refuseObserve(job);
+  try {
+    return await stageBundleStream(job.id, chunks, RUNNER_LIMITS.bundleBytes);
+  } catch (err) {
+    if (err instanceof StagedBundleTooLarge) refuseOversized(deps, job, err.bytes);
+    throw err;
+  }
+}
+
+/** Finish the job, moving its bundle into place in the same transaction, so a losing return never replaces the winner's. */
+function finishReturn(deps: AccessDeps, job: RunnerJobRecord, result: ReturnType<typeof acceptedResult>, bundle: StagedBundle | null): void {
+  const state = result.outcome === "succeeded" ? "returned" : "failed";
+  deps.store.transaction(() => {
+    if (!deps.store.runners.finishJob(job.id, state, result, iso(deps.now()))) throw new Error("This job is no longer running");
+    // In place, complete, before the job reads as returned, so the factory never sees half a bundle.
+    bundle?.moveInto(job.id);
+  }, { immediate: true });
+}
+
 /**
  * Finish the job with its result and, for work and merge jobs, the bundle of
- * its commits. The factory running the job checks and applies the bundle;
- * nothing here touches a worktree.
+ * its commits: bytes, or a file `stageJobBundle` wrote. The factory running
+ * the job checks and applies the bundle; nothing here touches a worktree.
  */
-export function returnJob(deps: AccessDeps, runner: RunnerRecord, jobId: unknown, input: unknown, bundle?: Uint8Array | null): void {
+export function returnJob(deps: AccessDeps, runner: RunnerRecord, jobId: unknown, input: unknown, bundle?: Uint8Array | StagedBundle | null): void {
   const job = leasedJob(deps, runner, jobId);
   const result = acceptedResult(input);
-  let path: string | null = null;
-  if (bundle) {
-    if (job.kind === "observe") throw new Error("Investigate-only jobs return no commits");
-    if (bundle.byteLength > RUNNER_LIMITS.bundleBytes) refuseOversized(deps, job, bundle.byteLength);
-    path = incomingBundlePath(job.id);
-    // Written in full before the job reads as returned, so the factory never sees half a bundle.
-    writeFileSync(`${path}.part`, bundle);
-    renameSync(`${path}.part`, path);
-  }
-  const state = result.outcome === "succeeded" ? "returned" : "failed";
-  if (!deps.store.runners.finishJob(job.id, state, result, iso(deps.now()))) {
-    if (path) rmSync(path, { force: true });
-    throw new Error("This job is no longer running");
+  if (!bundle) return finishReturn(deps, job, result, null);
+  refuseObserve(job);
+  const bytes = bundle instanceof StagedBundle ? bundle.bytes : bundle.byteLength;
+  if (bytes > RUNNER_LIMITS.bundleBytes) refuseOversized(deps, job, bytes);
+  const staged = bundle instanceof StagedBundle ? bundle : stageBundleBytes(job.id, bundle);
+  try {
+    finishReturn(deps, job, result, staged);
+  } finally {
+    staged.remove();
   }
 }
 

@@ -2,8 +2,9 @@ import type { Context, Hono } from "hono";
 import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
 import { RUNNER_LIMITS } from "@crane/contracts";
-import type { OperatorActions, OutgoingBundle } from "@crane/factory/actions";
+import type { OperatorActions, OutgoingBundle, StagedBundle } from "@crane/factory/actions";
 import { BodyTooLarge, boundedBody, boundedJsonObject, parseJsonObject } from "../body.js";
+import { MalformedMultipart, multipartBoundary, multipartParts, type MultipartPart } from "../multipart.js";
 import type { RouteDeps } from "./deps.js";
 
 function downloadBundle(c: Context, bundle: OutgoingBundle): Response {
@@ -30,23 +31,55 @@ function downloadBundle(c: Context, bundle: OutgoingBundle): Response {
   return c.body(body as ReadableStream<Uint8Array>, 200, headers);
 }
 
-async function readResult(request: Request): Promise<{ result: object; bundle?: Uint8Array }> {
-  if (!/^multipart\/form-data(?:\s*;|$)/i.test(request.headers.get("content-type") ?? "")) {
-    return { result: await boundedJsonObject(request, RUNNER_LIMITS.resultBytes) };
+const WRONG_PARTS = "Send one JSON result field and one bundle file";
+
+/** A text part's body, refused past `maxBytes` before it's all buffered. */
+async function partText(body: AsyncIterable<Uint8Array>, maxBytes: number): Promise<string> {
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  for await (const chunk of body) {
+    bytes += chunk.byteLength;
+    if (bytes > maxBytes) throw new BodyTooLarge();
+    chunks.push(chunk);
   }
-  const body = boundedBody(request, RUNNER_LIMITS.bundleBytes);
-  const form = await body.formData().catch((err: unknown) => {
-    if (err instanceof BodyTooLarge) throw err;
-    throw new Error("Expected a multipart result and bundle");
-  });
-  const [json] = form.getAll("result");
-  const [file] = form.getAll("bundle");
-  if (typeof json !== "string" || !file || typeof file === "string" || [...form].length !== 2) {
-    throw new Error("Send one JSON result field and one bundle file");
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+interface Upload {
+  json?: string;
+  bundle?: StagedBundle;
+}
+
+/** Read one part into `upload`: the result text in memory, the bundle streamed to a staging file. */
+async function readPart(upload: Upload, part: MultipartPart, stage: (body: AsyncIterable<Uint8Array>) => Promise<StagedBundle>): Promise<void> {
+  if (part.name === "result" && part.filename === null && upload.json === undefined) {
+    upload.json = await partText(part.body, RUNNER_LIMITS.resultBytes);
+  } else if (part.name === "bundle" && part.filename !== null && !upload.bundle) {
+    upload.bundle = await stage(part.body);
+  } else {
+    throw new Error(WRONG_PARTS);
   }
-  if (Buffer.byteLength(json) > RUNNER_LIMITS.resultBytes) throw new BodyTooLarge();
-  const result = parseJsonObject(json);
-  return { result, bundle: new Uint8Array(await file.arrayBuffer()) };
+}
+
+/**
+ * The result and bundle of a multipart return. The whole request stays within
+ * the bundle limit; the bundle part goes to disk as it arrives, never into
+ * memory. If anything fails, the staged file is removed before rethrowing.
+ */
+async function readUpload(request: Request, stage: (body: AsyncIterable<Uint8Array>) => Promise<StagedBundle>): Promise<{ result: object; bundle: StagedBundle }> {
+  const boundary = multipartBoundary(request.headers.get("content-type") ?? "");
+  if (!boundary) throw new MalformedMultipart();
+  const body = boundedBody(request, RUNNER_LIMITS.bundleBytes).body;
+  if (!body) throw new MalformedMultipart();
+  const upload: Upload = {};
+  try {
+    for await (const part of multipartParts(body, boundary)) await readPart(upload, part, stage);
+    if (upload.json === undefined || !upload.bundle) throw new Error(WRONG_PARTS);
+    return { result: parseJsonObject(upload.json), bundle: upload.bundle };
+  } catch (err) {
+    upload.bundle?.remove();
+    throw err;
+  }
 }
 
 /** Reject inaccessible jobs before reading their bodies. The mutation checks the job again before applying them. */
@@ -94,8 +127,16 @@ export function registerRunnerRoutes(api: Hono, { actions }: RouteDeps): void {
   api.post("/runner/jobs/:id/result", async (c) => {
     const id = c.req.param("id");
     const runner = requireJob(actions, c, id);
-    const { result, bundle } = await readResult(c.req.raw);
-    actions.returnJob(runner, id, result, bundle);
+    if (!/^multipart\/form-data(?:\s*;|$)/i.test(c.req.header("content-type") ?? "")) {
+      actions.returnJob(runner, id, await boundedJsonObject(c.req.raw, RUNNER_LIMITS.resultBytes));
+      return c.body(null, 204);
+    }
+    const { result, bundle } = await readUpload(c.req.raw, (body) => actions.stageJobBundle(runner, id, body));
+    try {
+      actions.returnJob(runner, id, result, bundle);
+    } finally {
+      bundle.remove();
+    }
     return c.body(null, 204);
   });
   api.all("/runner/*", (c) => c.json({ error: "Not found" }, 404));
