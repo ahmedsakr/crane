@@ -28,12 +28,12 @@ const AUTO_ORDER: DriverName[] = ["claude-code", "codex"];
 
 const HINT: Record<DriverName, { ok: string; missing: string }> = {
   "claude-code": {
-    ok: "Anthropic's coding agent, using your local claude login",
-    missing: "Not installed. Install Claude Code, then run claude to log in",
+    ok: "Anthropic's coding agent, using the factory's claude login. Use a container to run on your own",
+    missing: "Not installed on the factory. Install Claude Code, then run claude to log in, or use a container",
   },
   codex: {
-    ok: "OpenAI's coding agent, using your local codex login",
-    missing: "Not installed. Run npm i -g @openai/codex, then codex login",
+    ok: "OpenAI's coding agent, using the factory's codex login. Use a container to run on your own",
+    missing: "Not installed on the factory. Run npm i -g @openai/codex, then codex login, or use a container",
   },
   simulated: {
     ok: "Calls no model. Walks through believable steps, for trying Crane out",
