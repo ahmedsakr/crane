@@ -3,7 +3,7 @@ import { classifyToolCall, overlapsDenied, suggestRules, type GuardContext } fro
 import type { BlockedCall, CommandEvidence, RunUsage } from "@crane/contracts";
 import { cancelledRun, SessionNotResumed, stderrExcerpt, type AgentExit, type AgentStream } from "./agent-process.js";
 import { checkResultsSummary, claudeToolResult, claudeValidationSummary } from "./claude-evidence.js";
-import { checkRecordsSince } from "./check-results.js";
+import { checkRecordsSince, worktreeFingerprint } from "./check-results.js";
 import { emitAgentText } from "./cli.js";
 import { commandMessage, CommandTracker, safeEvidenceText } from "./command-evidence.js";
 import { GuardLiveness } from "./guard-liveness.js";
@@ -161,8 +161,10 @@ export class ClaudeStream implements AgentStream {
     const report = parseReport(this.finalText || this.lastText);
     const qualification = claudeValidationSummary([...this.commandOutcomes.values()]);
     if (qualification) report.summary += `\n\n${qualification}`;
-    const checks = this.ctx.cwd ? checkResultsSummary(checkRecordsSince(this.ctx.cwd, this.startedAt)) : "";
-    if (checks) report.summary += `\n\n${checks}`;
+    if (this.ctx.cwd) {
+      const records = checkRecordsSince(this.ctx.cwd, this.startedAt);
+      if (records.length) report.summary += `\n\n${checkResultsSummary(records, worktreeFingerprint(this.ctx.cwd))}`;
+    }
     return { report };
   }
 

@@ -32,9 +32,9 @@ export const VALIDATION_BRIEF =
 export function checkHandleBrief(command: string | undefined): string {
   if (!command) return "";
   return [
-    `Run builds, typechecks, and tests through Crane's check handle, which records each check's process exit code: \`${command} run <name> -- <command>\`, from the worktree root, with one short name per check (for example \`${command} run typecheck -- npm run typecheck\`). It writes the check's output to \`.crane/checks/<name>.log\` and its exit code to \`.crane/checks/<name>.json\`, prints the last lines and the outcome, and exits with the check's own exit code.`,
-    `For a long check, start that run in the background, then call \`${command} wait <name>\` instead of counting log lines, polling TAP output, or starting grep or until loops. \`wait\` blocks for up to 300 seconds (\`--timeout <seconds>\`, at most 540), then prints the outcome and exits with the check's exit code. Exit 75 means it is still running: call \`wait\` again. Exit 70 means its runner stopped without recording a result: report that outcome as unknown. Don't start a second run with the same name while one is running.`,
-    "Report each check's outcome from the handle's recorded result. Crane reads those records itself and adds them to your report, so an echoed `EXIT=` line, a passing test count, or a log you read is not a substitute for it.",
+    `From the worktree root, run builds, typechecks, and tests with \`${command} run <name> -- <command>\`. Use one short name per active check. The handle prints one pass line or a failure digest and gives the full log path.`,
+    `For background checks use \`${command} wait <name>\` (300 seconds by default, at most 540 with \`--timeout <seconds>\`). Exit 75 means it is still running. Wait again. Exit 70 means the runner was lost. Report the outcome as unknown. Completed checks return their own exit codes.`,
+    "Use recorded outcomes in your report. Crane appends them and flags stale results. Rerun affected checks after edits.",
   ].join(" ");
 }
 

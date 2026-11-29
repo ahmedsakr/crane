@@ -590,12 +590,18 @@ briefed to run checks through Crane's check handle, the compiled
 `run` writes the check's output to `.crane/checks/<name>.log` and a record with
 the process's own exit code to `<name>.json` (the directory ignores itself),
 and exits with that code. `wait` blocks for at most 300 seconds by default and
-540 with `--timeout`, prints progress, and exits with the check's code, 75 if
+540 with `--timeout` and exits with the check's code, 75 if
 it is still running, or 70 when its runner stopped without a result, which
-stays unknown. This replaces redirecting to a log, echoing `EXIT=$?`, and
+stays unknown. A completed pass prints one line with elapsed time, available
+node:test counts and the full log path. A failure prints up to 59 lines of
+diagnostics (or a short tail when no failures are recognized) plus the outcome.
+This replaces redirecting to a log, echoing `EXIT=$?`, and
 polling TAP files. At the end of the invocation the driver reads the records
 of checks started during it and appends their outcomes to the report summary,
-next to the missing-exit qualification. The records live in the worktree, so
+next to the missing-exit qualification. The handle fingerprints the worktree
+when the check starts and finishes. If either the finish or report-time
+fingerprint differs from the start, the report marks the result as stale.
+Unavailable fingerprints leave freshness unknown. The records live in the worktree, so
 they are local agent evidence like the rest of this section, not a
 replacement for Crane's review and merge checks. Investigate-only runs and
 Codex, whose command events carry exit codes, aren't briefed on it.

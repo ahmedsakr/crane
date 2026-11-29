@@ -4,12 +4,12 @@ import { promptVariants, totalChars } from "./support/prompt-variants.ts";
 
 // Recorded with scripts/prompt-sizes.ts. Lower these after intentional reductions.
 const baselines = {
-  "Claude write": 69682,
+  "Claude write": 68793,
   "Claude investigate-only": 14159,
   "Conflict resolution edit": 55628,
-  "Conflict resolution validate": 62716,
-  fix_checks: 62324,
-  "Claude resume": 75108,
+  "Conflict resolution validate": 62077,
+  fix_checks: 61685,
+  "Claude resume": 73580,
   "Codex first message": 68296,
   "Codex resume": 62496,
   "Post-mortem": 41612,
