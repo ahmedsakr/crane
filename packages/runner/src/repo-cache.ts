@@ -2,6 +2,7 @@ import { createWriteStream, existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import type { ReadableStream as WebStream } from "node:stream/web";
 import type { RunnerJob } from "@crane/contracts";
 import { git } from "@crane/backend-runtime";
 import type { FactoryClient } from "./client.js";
@@ -94,7 +95,7 @@ export class RepoCache {
     const file = join(this.home, "tmp", `${safeSegment(job.id, "job id")}.bundle`);
     mkdirSync(join(this.home, "tmp"), { recursive: true });
     try {
-      await pipeline(Readable.fromWeb(res.body as import("node:stream/web").ReadableStream), createWriteStream(file), { signal });
+      await pipeline(Readable.fromWeb(res.body as WebStream), createWriteStream(file), { signal });
       await git(repo, "bundle", "verify", "--quiet", file);
       const specs = Object.entries(refs).map(([role, ref]) => `${ref}:refs/runner/jobs/${job.id}/${role}`);
       await git(repo, "-c", "transfer.fsckObjects=true", "-c", "fetch.fsckObjects=true", "fetch", "--quiet", "--no-tags", file, ...specs);

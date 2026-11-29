@@ -37,7 +37,8 @@ export interface ClientOptions {
   stopping?: AbortSignal;
 }
 
-const FEW = 5;
+/** How many times each policy tries a request. */
+const ATTEMPTS: Record<RetryPolicy, number> = { never: 1, few: 5, forever: Infinity };
 const REDACTED = "[container token]";
 
 /** Network failures (fetch rejects with a TypeError) and the statuses that mean "try again later". */
@@ -93,7 +94,7 @@ export class FactoryClient {
 
   /** Send one request to `/api/runner/<path>`, retrying as `opts.retry` says. */
   async request(method: string, path: string, opts: RequestOptions = {}): Promise<Response> {
-    const limit = opts.retry === "forever" ? Infinity : opts.retry === "few" ? FEW : 1;
+    const limit = ATTEMPTS[opts.retry ?? "never"];
     let delay = this.retryMs;
     for (let attempt = 1; ; attempt++) {
       try {

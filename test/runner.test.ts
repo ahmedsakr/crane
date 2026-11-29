@@ -13,7 +13,7 @@ import { runnerToken } from "../src/cli/runner.js";
 import { CLAUDE_FRESH_RUN } from "./support/fake-agents.js";
 import { temporaryRoot } from "./support/fixtures.js";
 import { sh } from "./support/git.js";
-import { remoteSetup, type RemoteSetup } from "./support/remote-fixture.js";
+import { commitIn, remoteSetup, type RemoteSetup } from "./support/remote-fixture.js";
 
 /**
  * A real `Runner` against an in-process `createApp`: the factory's side is the
@@ -131,6 +131,27 @@ test("runner: network failures are retried, and the finished result still arrive
   for (const path of ["/api/runner/heartbeat", "/api/runner/jobs/claim", "/api/runner/jobs/:id/bundle", "/api/runner/jobs/:id/result"]) {
     assert.ok(failed.includes(path), `${path} failed and was retried`);
   }
+});
+
+test("runner: a conflict resolution recreates the merge on the container and comes back as a tree in Crane's merge workdir", async (t) => {
+  const s = await remoteSetup(t);
+  commitIn(s.wt, "README.md", "branch side\n", "branch edit");
+  commitIn(s.checkout, "README.md", "main side\n", "main edit");
+  const merge = join(temporaryRoot(t, "crane-runner-merge-"), "work");
+  // Inside a temporary root, so the fixtures remove it with the checkout.
+  sh(s.checkout, "worktree", "add", "-q", "--detach", merge, "main");
+  assert.throws(() => sh(merge, "merge", "--no-commit", "--no-ff", s.branch));
+  const head = sh(merge, "rev-parse", "HEAD");
+  const mergeHead = sh(merge, "rev-parse", "MERGE_HEAD");
+  startRunner(t, s, issueToken(s), { drivers: [new SimulatedDriver(1)] });
+  const driver = new RemoteDriver(s.store, s.runner().id, "simulated", { pollMs: 5 });
+  const { report } = await driver.run(s.ctx({ cwd: merge, job: { kind: "resolve_conflicts", base: "main", files: ["README.md"] } }));
+  assert.match(report.summary, /Kept both sides/);
+  assert.equal(readFileSync(join(merge, "README.md"), "utf8"), "main side\nbranch side\n");
+  // Only the tree came back: HEAD and the merge in progress are as Crane left them.
+  assert.equal(sh(merge, "rev-parse", "HEAD"), head);
+  assert.equal(sh(merge, "rev-parse", "MERGE_HEAD"), mergeHead);
+  assert.equal(sh(merge, "diff", "--name-only", "--diff-filter=U"), "");
 });
 
 /** A fake `claude` that records its arguments and environment, edits a file, and finishes. */

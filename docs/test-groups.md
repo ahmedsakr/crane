@@ -26,6 +26,7 @@ once. Group ids are stable interfaces for `scripts/tasks.ts`:
 | `http-factory` | Factory and storage behavior exercised through HTTP |
 | `cli` | Command registration, operator commands, setup and startup |
 | `cli-http` | Attribution across CLI and HTTP, auth bootstrap, serving and TLS |
+| `runner-http` | A real container (`@crane/runner`) against the in-process API and RemoteDriver, and `crane runner start`'s token handling |
 | `web` | Pure web helpers and rendering, including browser scheduling behavior |
 | `web-http`, `web-policy` | Client/server behavior for Home and operator APIs, and UI parity with command guard categories |
 | `architecture` | Repository-wide source shape, boundaries, export probes, manifests, graph and ownership scans |

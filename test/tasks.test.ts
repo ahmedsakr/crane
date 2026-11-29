@@ -120,11 +120,11 @@ test("affected typecheck: contracts select every downstream package, backend, we
 test("affected typecheck: isolated changes omit unrelated projects and report their consumers", () => {
   const leafChecks = ["checks-agents", "checks-cli", "checks-factory", "checks-http", "checks-storage", "checks-support", "checks-tooling", "checks-web-http"];
   assert.deepEqual(selected(["packages/diagnostics/src/index.ts"]).sort(),
-    ["@crane/agent-drivers", "@crane/diagnostics", "@crane/factory", "@crane/http-server", "@crane/worktree-deps", "backend", ...leafChecks]);
-  assert.deepEqual(selected(["packages/agent-policy/src/denied.ts"]).sort(), ["@crane/agent-drivers", "@crane/agent-policy", "@crane/factory", "@crane/http-server", "backend", ...CHECKS]);
+    ["@crane/agent-drivers", "@crane/diagnostics", "@crane/factory", "@crane/http-server", "@crane/runner", "@crane/worktree-deps", "backend", ...leafChecks]);
+  assert.deepEqual(selected(["packages/agent-policy/src/denied.ts"]).sort(), ["@crane/agent-drivers", "@crane/agent-policy", "@crane/factory", "@crane/http-server", "@crane/runner", "backend", ...CHECKS]);
   assert.deepEqual(selected(["web/src/App.tsx"]).sort(), ["@crane/web", "checks-web", "checks-web-http"]);
   assert.deepEqual(selected(["packages/storage/src/store.ts"]).sort(), ["@crane/factory", "@crane/http-server", "@crane/storage", "backend", ...leafChecks.slice(1)]);
-  assert.deepEqual(selected(["packages/backend-runtime/src/ids.ts"]).sort(), ["@crane/backend-runtime", "@crane/factory", "@crane/http-server", "@crane/storage", "backend", ...leafChecks.slice(1)]);
+  assert.deepEqual(selected(["packages/backend-runtime/src/ids.ts"]).sort(), ["@crane/backend-runtime", "@crane/factory", "@crane/http-server", "@crane/runner", "@crane/storage", "backend", ...leafChecks.slice(1)]);
   assert.deepEqual(selected(["packages/http-server/src/body.ts"]).sort(), ["@crane/http-server", "backend", "checks-cli", "checks-http", "checks-support", "checks-tooling", "checks-web-http"]);
   assert.deepEqual(selected(["src/cli/ui.ts"]).sort(), ["backend", "checks-cli"]);
   assert.deepEqual(selected(["test/tasks.test.ts", "scripts/test-groups.ts"]), ["checks-support", "checks-tooling"]);
@@ -132,7 +132,7 @@ test("affected typecheck: isolated changes omit unrelated projects and report th
   assert.ok(!selection.full);
   if (!selection.full) {
     assert.deepEqual(selection.changed, ["@crane/agent-policy"]);
-    assert.deepEqual([...selection.consumers].sort(), ["@crane/agent-drivers", "@crane/factory", "@crane/http-server", "backend", ...CHECKS]);
+    assert.deepEqual([...selection.consumers].sort(), ["@crane/agent-drivers", "@crane/factory", "@crane/http-server", "@crane/runner", "backend", ...CHECKS]);
     assert.deepEqual(selection.ignored, ["docs/nx.md"]);
   }
   assert.deepEqual([...consumersOf(CHECKS, [...testProjects(root), ...checkProjects(root)])], [], "nothing consumes a partition as a hub");
@@ -251,7 +251,7 @@ test("tasks: affected typecheck runs the changed projects and their consumers, w
   assert.match(log, /Changed files \(1\): packages\/contracts\/src\/task.ts/);
   assert.match(log, /Changed projects: @crane\/contracts/);
   const consumers = /Dependent consumers: (.*)/.exec(log)?.[1]?.split(", ").sort();
-  assert.deepEqual(consumers, ["@crane/agent-drivers", "@crane/agent-policy", "@crane/agent-protocol", "@crane/backend-runtime", "@crane/factory", "@crane/http-server", "@crane/storage", "@crane/web", "backend", ...CHECKS]);
+  assert.deepEqual(consumers, ["@crane/agent-drivers", "@crane/agent-policy", "@crane/agent-protocol", "@crane/backend-runtime", "@crane/factory", "@crane/http-server", "@crane/runner", "@crane/storage", "@crane/web", "backend", ...CHECKS]);
 });
 
 test("tasks: unavailable history and global inputs fall back to full work with an explanation", async () => {
