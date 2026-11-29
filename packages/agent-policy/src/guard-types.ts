@@ -8,6 +8,10 @@ export interface GuardContext {
   craneHome: string;
   home: string | null;
   allowed: string[];
+  /** The run's configured checks (`RunContext.checks`), routed through the check handle when run directly. */
+  checks?: string[];
+  /** The shell words that start Crane's check handle; absent when it isn't built or the run may not write. */
+  checkHandle?: string;
 }
 
 export type GuardCategory =

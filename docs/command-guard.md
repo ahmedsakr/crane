@@ -253,10 +253,24 @@ Wiring notes:
 Crane follows design A. Every write-capable Claude Code run gets inline `--settings` with one `PreToolUse` hook (matcher `Bash|Edit|Write|MultiEdit|NotebookEdit`, `timeout: 10`) plus `--include-hook-events`, in all three command access modes. Investigate-only runs get the same hook in most and auto repos, with the inspection profile below. The pieces are in `packages/agent-drivers/src/`:
 
 - `claude-guard.ts` builds the settings and the run's `GuardContext`: command access (unset means `listed`), the worktree, the operator's checkout and default branch, `CRANE_HOME`, the home directory, the `job` profile for conflict and fix-checks runs, and the operator's own rules (`CRANE_ALLOWED_TOOLS` and the repo's). Crane's default allowlist isn't part of `allowed`, so "Most commands" still flags an outward command such as `npm install -g` that a default rule would match. The hook command is `'<node>' '<dist/command-guard-hook.js>' <base64url context>`. If the compiled hook is missing, the run fails before Claude Code starts.
-- `command-guard-hook.ts` reads the call from stdin and runs `classifyToolCall`. A deny answers with JSON whose reason starts `Crane's command guard blocked this:`. An allow is sent in `most` mode or for positive inspection matches in most/auto repos, and a pass sends no decision. Unreadable context or input exits 2 with the same prefix. Each answer also writes `crane-guard <decision> <tool_use_id>` to stderr.
+- `command-guard-hook.ts` reads the call from stdin and runs `classifyToolCall`. A deny answers with JSON whose reason starts `Crane's command guard blocked this:`. An allow is sent in `most` mode or for positive inspection matches in most/auto repos, and a pass sends no decision. A configured check run directly is allowed with `updatedInput` that routes it through the check handle ([below](#routing-configured-checks-through-the-check-handle)). Unreadable context or input exits 2 with the same prefix. Each answer also writes `crane-guard <decision> <tool_use_id>` to stderr.
 - `guard-liveness.ts` matches those stderr lines in `hook_response` events. It records one note per run when a Bash result arrives with no guard answer, for example after a timeout or a hook that couldn't start. Then only the allowlist decided that call.
 
 `--allowedTools` and `--disallowedTools` (with `ALWAYS_DENIED`) are the same in every mode. `--permission-mode` is `acceptEdits` in listed and most access and `auto` in auto access; [Auto mode](#auto-mode) covers the rest of that wiring.
+
+### Routing configured checks through the check handle
+
+Agents often run a repo's configured checks (`RunContext.checks`, such as `npm test`) straight in Bash, piped through `tail` or `grep`. That floods their context and loses the exit code, since Claude Code's Bash tool reports none. For write-capable runs (worktree and job profiles) with configured checks, `guardContext` adds the run's `checks` and the `checkHandle` command (`node '<dist/check-handle.js>'`) to the hook's context; it adds neither when there are no checks or the handle isn't built.
+
+When a Bash call is exactly one of those checks, optionally followed by ` 2>&1` and any number of `| tail`, `| head` or `| grep` filters with plain or simply quoted arguments, the hook answers `allow` with `updatedInput` that runs `<handle> run <name> -- '<check>'` instead, keeping the call's other fields (description, timeout). The name comes from the check (`npm test` → `test`, `npm run typecheck` → `typecheck`). The filters are dropped, so their arguments never run. `additionalContext` tells the model what happened. The handle records the exit code under `.crane/checks/<name>.json` and prints one compact result line ([testing](testing.md)).
+
+`checkRoute` in `packages/agent-policy/src/guard.ts` decides it, and never widens what runs:
+
+- Only "Most commands" runs rewrite, because there the hook's allow already skips the allowlist. Listed and auto runs answer exactly as before, since Claude Code would judge the replacement command against its own rules and auto mode's classifier would have reviewed the original.
+- The original call and the replacement must both classify as `allow`. A call refused today (an outward check without its rule, raw text naming `crane.db`) is refused exactly as before, with no `updatedInput`.
+- Anything else in the command (`;`, `&&`, `||`, `&`, redirects, `tee`, `sort`, `$(...)`, backticks, `$` in a quoted pattern, newlines, extra arguments to the check, a `cd` first) leaves it unmatched and classified exactly as before.
+
+Claude Code 2.1.332's PreToolUse output schema includes `updatedInput`, and the [hooks reference](https://code.claude.com/docs/en/hooks#pretooluse-decision-control) says it replaces the whole tool input and that permission rules are evaluated against the returned input. The stream's tool-use event still shows the command the model wrote; the tool result is the handle's.
 
 ### Claude Code session isolation
 

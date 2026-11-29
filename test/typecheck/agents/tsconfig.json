@@ -6,6 +6,7 @@
     "../../agent-streams.test.ts",
     "../../check-handle.test.ts",
     "../../claude-evidence.test.ts",
+    "../../command-guard-checks.test.ts",
     "../../command-guard-driver.test.ts",
     "../../command-guard-hook.test.ts",
     "../../command-guard-inspect.test.ts",

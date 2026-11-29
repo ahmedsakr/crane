@@ -1,4 +1,4 @@
-import type { GuardContext, GuardVerdict } from "@crane/agent-policy";
+import type { CheckRoute, GuardContext, GuardVerdict } from "@crane/agent-policy";
 
 /**
  * What the command guard's hook entry (`command-guard-hook.ts`) and the
@@ -27,6 +27,10 @@ export interface HookDecision {
     hookEventName: "PreToolUse";
     permissionDecision: "allow" | "deny";
     permissionDecisionReason: string;
+    /** Replaces the whole tool input; Claude Code checks its permission rules against this one. */
+    updatedInput?: Record<string, unknown>;
+    /** Reaches the model, unlike an allow's reason. */
+    additionalContext?: string;
   };
 }
 
@@ -49,6 +53,18 @@ export function hookDecision(verdict: GuardVerdict, access: GuardContext["access
     return decision("allow", `Crane's command guard allowed this: ${reason}.`);
   }
   return null;
+}
+
+/**
+ * Allow a configured check by running it through the check handle instead
+ * (`checkRoute` in agent-policy, which classified both commands). Every other
+ * field of the Bash call, such as its description or timeout, is kept.
+ */
+export function routedDecision(route: CheckRoute, input: Record<string, unknown>): HookDecision {
+  const answer = decision("allow", `Crane's command guard ran the configured check \`${route.check}\` through Crane's check handle.`);
+  answer.hookSpecificOutput.updatedInput = { ...input, command: route.command };
+  answer.hookSpecificOutput.additionalContext = `Crane ran this configured check as \`${route.command}\`, which records its exit code under .crane/checks/ and prints a short result; output filters were dropped. Run checks that way yourself next time.`;
+  return answer;
 }
 
 export function encodeGuardContext(ctx: GuardContext): string {
@@ -74,6 +90,12 @@ export function decodeGuardContext(encoded: string | undefined): GuardContext {
   if (ctx.home !== null && !absolute(ctx.home)) throw new Error("the run context's home isn't an absolute path");
   if (!Array.isArray(ctx.allowed) || !ctx.allowed.every((rule) => typeof rule === "string")) {
     throw new Error("the run context's allowed rules aren't a list");
+  }
+  if (ctx.checks !== undefined && (!Array.isArray(ctx.checks) || !ctx.checks.every((check) => typeof check === "string"))) {
+    throw new Error("the run context's checks aren't a list");
+  }
+  if (ctx.checkHandle !== undefined && (typeof ctx.checkHandle !== "string" || !ctx.checkHandle.trim())) {
+    throw new Error("the run context's check handle isn't a command");
   }
   return ctx as unknown as GuardContext;
 }

@@ -9,7 +9,7 @@ import { ALWAYS_DENIED, classifyToolCall, type GuardContext } from "@crane/agent
 import type { AgentJob, RunContext } from "@crane/agent-protocol";
 import type { CommandAccess, EventType, Repo, Task } from "@crane/contracts";
 import { decodeGuardContext, hookDecision, GUARD_DENY_PREFIX } from "../packages/agent-drivers/src/command-guard-protocol.js";
-import { guardHookPath } from "../packages/agent-drivers/src/claude-guard.js";
+import { checkHandleCommand, guardHookPath } from "../packages/agent-drivers/src/claude-guard.js";
 import { CLAUDE_FRESH_RUN, fakeClaude } from "./support/fake-agents.js";
 
 const repo: Repo = { id: "r-g", name: "app", path: "/code/app", defaultBranch: "trunk", isFactory: false, addedAt: "" };
@@ -157,7 +157,13 @@ test("guard: the hook's context comes from the run", async () => {
     access: "most", profile: "worktree", worktree: run.cwd, checkout: "/code/app", defaultBranch: "trunk",
     craneHome: "/factory/home", home: homedir(), allowed: ["Bash(docker compose:*)"],
   });
+  const checked = await runDriver("propose", { commandAccess: "most", checks: ["npm test", " "] });
+  assert.deepEqual(contextOf(checked.args).checks, ["npm test"], "configured checks reach the hook");
+  assert.equal(contextOf(checked.args).checkHandle, checkHandleCommand());
+  const inspect = await runDriver("observe", { commandAccess: "most", checks: ["npm test"] });
+  assert.equal(contextOf(inspect.args).checks, undefined, "investigate-only runs don't route checks");
   const plain = await runDriver("act");
+  assert.equal(contextOf(plain.args).checks, undefined, "no configured checks, nothing to route");
   assert.equal(contextOf(plain.args).access, "listed", "unset command access means listed");
   assert.deepEqual(contextOf(plain.args).allowed, [], "Crane's default allowlist isn't passed as operator rules");
 });

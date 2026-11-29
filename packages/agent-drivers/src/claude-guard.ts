@@ -45,9 +45,10 @@ export function checkHandleCommand(): string | null {
 /** What the guard needs to know about this run. `allowed` is the operator's rules, not Crane's defaults. */
 export function guardContext(ctx: RunContext, allowed: string[]): GuardContext {
   const worktree = resolve(ctx.cwd);
+  const profile = ctx.job ? "job" : inspectionProfile(ctx);
   return {
     access: ctx.commandAccess ?? "listed",
-    profile: ctx.job ? "job" : inspectionProfile(ctx),
+    profile,
     worktree,
     checkout: ctx.repo ? resolve(ctx.repo.path) : worktree,
     defaultBranch: ctx.repo?.defaultBranch || "main",
@@ -55,7 +56,15 @@ export function guardContext(ctx: RunContext, allowed: string[]): GuardContext {
     craneHome: resolve(ctx.craneHome ?? process.env.CRANE_HOME ?? join(homedir(), ".crane")),
     home: homedir() || null,
     allowed,
+    ...(profile === "inspect" ? {} : checkRouting(ctx.checks)),
   };
+}
+
+/** Configured checks the hook routes through the check handle; nothing when there are none or it isn't built. */
+function checkRouting(checks: readonly string[] | undefined): Pick<GuardContext, "checks" | "checkHandle"> {
+  const listed = (checks ?? []).filter((check) => check.trim());
+  const checkHandle = listed.length ? checkHandleCommand() : null;
+  return checkHandle ? { checks: listed, checkHandle } : {};
 }
 
 function inspectionProfile(ctx: RunContext): "inspect" | "worktree" {
