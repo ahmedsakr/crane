@@ -65,8 +65,9 @@ test("merge fixes: a clean merge that fails its checks is fixed in the merge com
   assert.equal(asked.length, 1);
   assert.equal(asked[0]!.base, "origin/main");
   assert.deepEqual(asked[0]!.failures.map((f) => [f.command, f.exitCode]), [[CHECK, 1]]);
-  assert.deepEqual(runs.map((r) => r.status), ["failed", "passed"]);
-  assert.equal(runs[1]!.commit, result.head, "the checks passed on what was pushed");
+  // The fixed merge is an agent's edit, so Crane's whitespace check runs on it before the configured check.
+  assert.deepEqual(runs.map((r) => [r.command === CHECK ? "check" : "whitespace", r.status]), [["check", "failed"], ["whitespace", "passed"], ["check", "passed"]]);
+  assert.equal(runs[2]!.commit, result.head, "the checks passed on what was pushed");
   assert.notEqual(runs[0]!.commit, result.head);
   assert.equal(sh(origin, "rev-parse", "main"), result.head);
   const parents = sh(wt, "show", "-s", "--format=%P", result.head).split(" ");
@@ -95,7 +96,8 @@ test("merge fixes: a fix that changes nothing, or still fails, goes back with no
       if (edit) writeFileSync(join(cwd, "feature.txt"), edit);
     } }), edit ? /checks did not pass/ : (err) => err instanceof MergeError && /changed nothing/.test(err.message));
     assert.equal(asked, 1, "one fix per candidate");
-    assert.deepEqual(runs.map((r) => r.status), edit ? ["failed", "failed"] : ["failed"]);
+    // A fix that changed something gets Crane's whitespace check before the configured check fails again.
+    assert.deepEqual(runs.map((r) => r.status), edit ? ["failed", "passed", "failed"] : ["failed"]);
     if (edit) assert.ok(notes.includes("Merge checks still fail after the agent's fix"));
     assert.equal(sh(origin, "rev-parse", "main"), before);
     assert.equal(sh(wt, "status", "--porcelain", "--untracked-files=no"), "");

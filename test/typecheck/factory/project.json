@@ -78,6 +78,7 @@
         "{workspaceRoot}/test/task-context.test.ts",
         "{workspaceRoot}/test/task-draft.test.ts",
         "{workspaceRoot}/test/visual-review-prompts.test.ts",
+        "{workspaceRoot}/test/whitespace-check.test.ts",
         "{workspaceRoot}/test/work-run.test.ts",
         "{workspaceRoot}/test/worktree-base.test.ts",
         "{workspaceRoot}/test/worktrees.test.ts",

@@ -1,4 +1,4 @@
-import { completionReviewReason, driverLabel, errorMessage, isDriverName, unmetAcceptance, type EventType, type Repo, type Report, type ReviewCheckpoint, type Task, type TaskStatus } from "@crane/contracts";
+import { completionReviewReason, driverLabel, errorMessage, isDriverName, unmetAcceptance, type EventType, type Repo, type Report, type ReviewCheckpoint, type Task, type TaskStatus, type ValidationRun } from "@crane/contracts";
 import { AgentRunError, type AgentDriver } from "@crane/agent-protocol";
 import { installDependencies } from "@crane/worktree-deps";
 import type { Store } from "@crane/storage";
@@ -7,13 +7,14 @@ import { runAgent, type AgentRunnerDeps } from "./agent-runner.js";
 import { runChecks } from "./checks.js";
 import { driverFor, type DriverRegistry } from "./driver-selection.js";
 import { elapsed } from "./elapsed.js";
-import { createWorktree, finalizeWorktree, PreparationHold, requireCommits } from "./git.js";
+import { comparisonBase, createWorktree, finalizeWorktree, PreparationHold, requireCommits } from "./git.js";
 import { landedRetryReport } from "./landed-retry.js";
 import { candidateUnchanged, changedInputs, reviewInputs } from "./review-checkpoint.js";
 import { RemoteDriver, type RemoteDriverOptions } from "./remote/driver.js";
 import { minutes } from "./run-limits.js";
 import { isLaneMember } from "./runner-lane.js";
 import { candidateVisualReview } from "./visual-review.js";
+import { checkWhitespace } from "./whitespace-check.js";
 
 export type CrewMember = { id: string; name: string };
 
@@ -226,13 +227,17 @@ async function runReviewChecks({ store }: WorkRunDeps, { task, signal, emit }: W
   let validated: ReviewCheckpoint = { ...current, passed: [...reusable] };
   store.updateTask(task.id, { reviewCheckpoint: validated });
   report.validation ??= [];
-  await runChecks(cwd, current.checks, "review", (check) => {
+  const record = (check: ValidationRun) => {
     report.validation!.push(check);
     if (check.status === "passed" && check.command) validated = { ...validated, passed: [...validated.passed, check.command] };
     // One write, so a pass is never counted without its evidence on the report.
     store.updateTask(task.id, { report, reviewCheckpoint: validated });
     emit("note", `Review check ${check.status}: ${check.command ?? "configuration"}`, { validation: check });
-  }, { signal, alreadyPassed: new Set(reusable) });
+  };
+  const options = { signal, alreadyPassed: new Set(reusable) };
+  // Crane's own, first: it takes a moment, and a failure fails the candidate like any review check.
+  await checkWhitespace(cwd, await comparisonBase(repo), "review", record, options);
+  await runChecks(cwd, current.checks, "review", record, options);
 }
 
 /** Add the report's findings to the feed, leaving out any an earlier run already added. */
