@@ -28,7 +28,7 @@ import { withActor } from "@crane/backend-runtime";
 import { isRunnerOnline, runnerLabel } from "@crane/contracts";
 import type { RunnerRecord, Store } from "@crane/storage";
 import type { SessionListing } from "@crane/storage";
-import type { TaskAgentInput } from "./action-inputs.js";
+import type { PostmortemInput, TaskAgentInput } from "./action-inputs.js";
 import { generatePassword } from "./auth-crypto.js";
 import * as access from "./actions/access.js";
 import * as invites from "./actions/access-invites.js";
@@ -206,7 +206,7 @@ export class OperatorActions {
     return this.store.postmortemSettings();
   }
 
-  configurePostmortem(input: { driver?: string | null; model?: string | null; effort?: string | null; crew?: string[] }): PostmortemSettings {
+  configurePostmortem(input: PostmortemInput): PostmortemSettings {
     return settings.configurePostmortem(this.store, input);
   }
 

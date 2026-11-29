@@ -10,7 +10,92 @@ import { join } from "node:path";
 import { OperatorActions } from "@crane/factory/actions";
 import { Factory } from "@crane/factory/runtime";
 import type { AgentDriver, RunContext } from "@crane/agent-protocol";
-import type { TaskEvent } from "@crane/contracts";
+import type { RunKind, TaskEvent } from "@crane/contracts";
+
+function mergingTask(store: Store) {
+  const task = store.createTask({ kind: "maintenance", title: "Feature", brief: "", repoId: null, autonomy: "propose" });
+  store.setStatus(task.id, "merging");
+  return task.id;
+}
+
+function recordRun(store: Store, taskId: string, kind: RunKind, costUsd = 0) {
+  const run = store.startRun({ taskId, kind, agentId: null, driver: "simulated" });
+  store.finishRun(run, "succeeded", { costUsd, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, turns: 1, model: null });
+}
+
+test("a clean merge skips the default post-mortem and leaves one note even if completion is replayed", (t) => {
+  const store = new Store(":memory:");
+  t.after(() => store.close());
+  const id = mergingTask(store);
+  recordRun(store, id, "work", 5);
+  store.addEvent(id, "note", "Checks passed", { validation: { phase: "review", status: "passed" } });
+  assert.equal(store.postmortemSettings().when, "friction");
+  assert.equal(store.completeMerge(id, "Merged", {}), null);
+  assert.equal(store.getTask(id)?.status, "merged");
+  assert.deepEqual(store.listTasks().map(task => task.id), [id]);
+  assert.equal(store.completeMerge(id, "Merged again", {}), null);
+  assert.deepEqual(store.listEvents(id).filter(e => e.type === "note").map(e => e.message), [
+    "Checks passed", "Skipped post-mortem because no friction was recorded",
+  ]);
+});
+
+test("the skip note and merge status roll back together", (t) => {
+  const store = new Store(":memory:");
+  t.after(() => store.close());
+  const id = mergingTask(store);
+  const addEvent = store.addEvent.bind(store);
+  store.addEvent = (...args) => {
+    if (args[2] === "Skipped post-mortem because no friction was recorded") throw new Error("disk is full");
+    return addEvent(...args);
+  };
+  assert.throws(() => store.completeMerge(id, "Merged", {}), /disk is full/);
+  assert.equal(store.getTask(id)?.status, "merging");
+  assert.ok(!store.listEvents(id).some(e => e.message === "Merged"));
+});
+
+test("the default queues a post-mortem for each independently recorded friction signal", (t) => {
+  const store = new Store(":memory:");
+  t.after(() => store.close());
+  for (const [type, data] of [
+    ["blocked", null], ["error", null], ["note", { validation: { phase: "review", status: "failed" } }],
+    ["note", { validation: { phase: "merge", status: "failed" } }], ["note", { validation: { phase: "merge", status: "blocked" } }],
+    ["status", { limit: "time" }], ["status", { limit: "turns" }], ["note", { landedRetry: { sourceTaskId: "t-source" } }],
+  ] as const) {
+    const id = mergingTask(store);
+    store.addEvent(id, type, "Recorded friction", data);
+    assert.equal(store.completeMerge(id, "Merged", {})?.postmortemOf, id, JSON.stringify({ type, data }));
+  }
+  for (const kinds of [["work", "work"], ["resolve_conflicts"], ["fix_checks"]] as const) {
+    const id = mergingTask(store);
+    for (const kind of kinds) recordRun(store, id, kind);
+    assert.equal(store.completeMerge(id, "Merged", {})?.postmortemOf, id, kinds.join(", "));
+  }
+});
+
+test("OperatorActions configures all policies and a per-run cost threshold", (t) => {
+  const store = new Store(":memory:");
+  t.after(() => store.close());
+  const actions = new OperatorActions(store);
+  assert.equal(actions.configurePostmortem({ costThresholdUsd: 1.5 }).when, "friction");
+  const costly = mergingTask(store);
+  recordRun(store, costly, "work", 1.51);
+  assert.equal(store.completeMerge(costly, "Merged", {})?.postmortemOf, costly);
+  assert.equal(actions.configurePostmortem({ when: "always" }).costThresholdUsd, 1.5);
+  const clean = mergingTask(store);
+  const review = store.completeMerge(clean, "Merged", {});
+  assert.equal(review?.postmortemOf, clean);
+  actions.configurePostmortem({ when: "off" });
+  const blocked = mergingTask(store);
+  store.addEvent(blocked, "blocked", "Command refused");
+  assert.equal(store.completeMerge(blocked, "Merged", {}), null);
+  assert.equal(store.listEvents(blocked).at(-1)?.message, "Skipped post-mortem because post-mortems are off");
+  assert.equal(store.getTask(review!.id)?.status, "queued", "existing reviews stay queued");
+  assert.throws(() => actions.configurePostmortem({ when: "later", costThresholdUsd: 2 }), /always, friction, or off/);
+  assert.throws(() => actions.configurePostmortem({ when: "always", costThresholdUsd: Infinity }), /cost threshold/);
+  const saved = actions.postmortemSettings();
+  assert.equal(saved.when, "off");
+  assert.equal(saved.costThresholdUsd, 1.5);
+});
 
 test("a successful merge queues exactly one independent read-only post-mortem", () => {
   const store = new Store(":memory:");
@@ -52,11 +137,11 @@ test("post-mortem defaults survive reopening, are captured at queue time, and st
   const file = join(dir, "crane.db");
   let store = new Store(file);
   try {
-    new OperatorActions(store).configurePostmortem({ driver: "claude-code", model: "sonnet", effort: "low" });
+    new OperatorActions(store).configurePostmortem({ driver: "claude-code", model: "sonnet", effort: "low", when: "always", costThresholdUsd: 2 });
     store.close();
     store = new Store(file);
     let actions = new OperatorActions(store);
-    assert.deepEqual(actions.postmortemSettings(), { driver: "claude-code", model: "sonnet", effort: "low", crew: [] });
+    assert.deepEqual(actions.postmortemSettings(), { driver: "claude-code", model: "sonnet", effort: "low", crew: [], when: "always", costThresholdUsd: 2 });
     const repo = store.addRepo({ path: "/example" });
     const task = actions.createTask({ kind: "repo_feature", title: "Feature", brief: "", repoId: repo.id, autonomy: "propose", driver: "codex" });
     assert.equal(task.driverSettings, null);
@@ -71,7 +156,7 @@ test("post-mortem defaults survive reopening, are captured at queue time, and st
     actions = new OperatorActions(store);
     assert.deepEqual(store.getTask(review.id)!.driverSettings, review.driverSettings, "queued overrides survive a restart");
     actions.configurePostmortem({ driver: "codex", effort: "minimal" });
-    assert.deepEqual(actions.postmortemSettings(), { driver: "codex", model: null, effort: "minimal", crew: [] });
+    assert.deepEqual(actions.postmortemSettings(), { driver: "codex", model: null, effort: "minimal", crew: [], when: "always", costThresholdUsd: 2 });
     assert.deepEqual(store.getTask(review.id)!.driverSettings, review.driverSettings);
     assert.equal(store.getTask(review.id)!.driver, "claude-code");
     assert.deepEqual(actions.retry(review.id).driverSettings, review.driverSettings);
@@ -93,11 +178,12 @@ test("opening an older database adds nullable task overrides without changing ex
   let store = new Store(file);
   try {
     const task = store.createTask({ kind: "maintenance", title: "Existing", brief: "", repoId: null, autonomy: "observe", driver: "codex" });
+    store.setSetting("postmortem_settings", JSON.stringify({ driver: "codex", effort: "low" }));
     store.db.exec("ALTER TABLE tasks DROP COLUMN driver_settings");
     store.close();
     store = new Store(file);
     assert.deepEqual(store.getTask(task.id), task);
-    assert.deepEqual(store.postmortemSettings(), { driver: null, model: null, effort: null, crew: [] });
+    assert.deepEqual(store.postmortemSettings(), { driver: "codex", model: null, effort: "low", crew: [], when: "friction", costThresholdUsd: 5 });
   } finally { store.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -106,6 +192,7 @@ function crewWithPostmortem() {
   const store = new Store(":memory:");
   for (const name of ["Jib", "Boom", "Hoist"]) store.upsertAgent({ id: `a-${name.toLowerCase()}`, name, driver: "simulated" });
   const actions = new OperatorActions(store);
+  actions.configurePostmortem({ when: "always" });
   const repo = store.addRepo({ path: "/example" });
   const base = { kind: "maintenance" as const, title: "Feature", brief: "", repoId: repo.id, autonomy: "observe" as const };
   const source = store.createTask(base);
@@ -200,6 +287,7 @@ test("opening an older database links post-mortems from their queue note", () =>
   const file = join(dir, "crane.db");
   let store = new Store(file);
   try {
+    new OperatorActions(store).configurePostmortem({ when: "always" });
     const repo = store.addRepo({ path: "/example" });
     const base = { kind: "maintenance" as const, title: "Feature", brief: "", repoId: repo.id, autonomy: "observe" as const };
     const source = store.createTask(base);
@@ -225,7 +313,7 @@ test("factory: a named on-call member runs post-mortems without taking other wor
     run: async () => ({ report: { summary: "Reviewed", findings: [], changedFiles: [] } }),
   };
   store.upsertAgent({ id: "a-hoist", name: "Hoist", driver: "simulated" });
-  actions.configurePostmortem({ crew: ["a-hoist"] });
+  actions.configurePostmortem({ crew: ["a-hoist"], when: "always" });
   // Everyone is on-call, so only the call-in can start anything.
   store.setSetting("crew_active_a-jib", "false");
   const factory = new Factory(store, [driver], { crewSize: 1, tickMs: 10, buildDashboard: false });
@@ -256,7 +344,7 @@ test("post-mortems run with their saved overrides while ordinary tasks use the a
     name, label: name, available: async () => true,
     run: async (ctx) => { seen.push(ctx); return { report: { summary: "Reviewed", findings: [], changedFiles: [] } }; },
   }));
-  actions.configurePostmortem({ driver: "claude-code", effort: "low" });
+  actions.configurePostmortem({ driver: "claude-code", effort: "low", when: "always" });
   store.setSetting("driver_model:claude-code", "opus");
   store.setSetting("driver_effort:claude-code", "max");
   const base = { kind: "maintenance" as const, title: "Feature", brief: "", repoId: repo.id, autonomy: "observe" as const, driver: "codex" };

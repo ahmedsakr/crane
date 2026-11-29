@@ -1,6 +1,7 @@
 import { completionReviewReason, unmetAcceptance, type Task, type TaskStatus, type VisualReview } from "@crane/contracts";
 import { postmortemBrief, postmortemPrompt as buildPostmortemPrompt, postmortemSourceMissing } from "../postmortem.js";
 import type { Store } from "../store.js";
+import { hasPostmortemFriction } from "./postmortem-friction.js";
 import { now } from "./shared.js";
 
 /**
@@ -76,6 +77,16 @@ export function completeMerge(store: Store, id: string, message: string, data: R
     store.updateTask(id, { worktree: null });
     store.setStatus(id, "merged", message, data);
     const defaults = store.postmortemSettings();
+    if (defaults.when === "off") {
+      store.addEvent(id, "note", "Skipped post-mortem because post-mortems are off");
+      return null;
+    }
+    if (defaults.when === "friction" && !hasPostmortemFriction(
+      store.listEvents(id), store.listRuns(id), task.report, defaults.costThresholdUsd,
+    )) {
+      store.addEvent(id, "note", "Skipped post-mortem because no friction was recorded");
+      return null;
+    }
     const review = store.createTask({
       kind: "maintenance",
       title: `Post-mortem: ${task.title}`,

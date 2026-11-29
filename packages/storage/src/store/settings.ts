@@ -74,7 +74,14 @@ function savedPostmortemSettings(store: Store): Partial<PostmortemSettings> {
 
 export function postmortemSettings(store: Store): PostmortemSettings {
   const saved = savedPostmortemSettings(store);
-  return { driver: saved.driver ?? null, model: saved.model ?? null, effort: saved.effort ?? null, crew: postmortemCrew(store) };
+  return {
+    when: saved.when ?? "friction",
+    costThresholdUsd: saved.costThresholdUsd ?? 5,
+    driver: saved.driver ?? null,
+    model: saved.model ?? null,
+    effort: saved.effort ?? null,
+    crew: existingPostmortemCrew(store, saved.crew ?? []),
+  };
 }
 
 /**
@@ -82,7 +89,10 @@ export function postmortemSettings(store: Store): PostmortemSettings {
  * member. Anyone who has left the crew drops out, so they can't strand a review.
  */
 export function postmortemCrew(store: Store): string[] {
-  const named = savedPostmortemSettings(store).crew ?? [];
+  return existingPostmortemCrew(store, savedPostmortemSettings(store).crew ?? []);
+}
+
+function existingPostmortemCrew(store: Store, named: string[]): string[] {
   if (!named.length) return [];
   const crew = new Set((store.db.prepare("SELECT id FROM agents").all() as Row[]).map((a) => a.id));
   return named.filter((id) => crew.has(id));

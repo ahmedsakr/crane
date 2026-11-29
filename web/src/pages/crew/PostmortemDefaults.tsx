@@ -1,4 +1,4 @@
-import { errorMessage } from "@crane/contracts";
+import { errorMessage, POSTMORTEM_WHEN_LABEL, type PostmortemWhen } from "@crane/contracts";
 import { useEffect, useId, useState } from "react";
 import { useApp } from "../../lib/app-context";
 import { api, driverLabel, settingsLabel, type Agent, type DriverInfo, type PostmortemSettings } from "../../lib/api";
@@ -45,9 +45,9 @@ function PostmortemSummary({ agents, saved, error, onRetry, onEdit }: {
     <>
       <span className="crew-who">
         <button type="button" className="crew-open agent-name" aria-haspopup="dialog" aria-label="Change post-mortem settings" onClick={onEdit}>
-          Run by {named.length ? named.join(", ") : "any active member"}
+          {POSTMORTEM_WHEN_LABEL[saved.when]}
         </button>
-        <span className="row-meta">{saved.driver ? driverLabel(saved.driver) : "Merged task's agent"} · {settingsLabel(saved) ?? "Agent settings"}</span>
+        {saved.when !== "off" && <span className="row-meta">Run by {named.length ? named.join(", ") : "any active member"} · {saved.driver ? driverLabel(saved.driver) : "Merged task's agent"} · {settingsLabel(saved) ?? "Agent settings"}</span>}
       </span>
       <span className="crew-actions"><Chevron /></span>
     </>
@@ -81,6 +81,31 @@ function PostmortemTuningFields({ driver, draft, disabled, onChange }: {
   );
 }
 
+function PostmortemPolicyFields({ draft, disabled, onChange }: {
+  draft: PostmortemSettings;
+  disabled: boolean;
+  onChange: (draft: PostmortemSettings) => void;
+}) {
+  return (
+    <>
+      <label className="tuning-field">
+        <span>When to run</span>
+        <select className="input" value={draft.when} disabled={disabled}
+          onChange={(e) => onChange({ ...draft, when: e.target.value as PostmortemWhen })}>
+          {Object.entries(POSTMORTEM_WHEN_LABEL).map(([when, label]) => <option key={when} value={when}>{label}</option>)}
+        </select>
+      </label>
+      {draft.when === "friction" && <label className="tuning-field">
+        <span>Run cost threshold (USD)</span>
+        <input className="input" type="number" min="0" step="any" required disabled={disabled}
+          value={Number.isNaN(draft.costThresholdUsd) ? "" : draft.costThresholdUsd}
+          onChange={(e) => onChange({ ...draft, costThresholdUsd: e.target.valueAsNumber })} />
+        <span className="crew-field-note">A run above this amount counts as friction.</span>
+      </label>}
+    </>
+  );
+}
+
 function PostmortemSheet({ agents, drivers, draft, saving, error, onChange, onSave, onClose }: {
   agents: Agent[];
   drivers: DriverInfo[];
@@ -95,9 +120,10 @@ function PostmortemSheet({ agents, drivers, draft, saving, error, onChange, onSa
   const selected = drivers.find((d) => d.name === draft.driver);
   return (
     <Sheet onClose={onClose}>
-      <SheetHead title="Post-mortem settings" subtitle="Who can run them applies right away, including to reviews already waiting. The agent, model, and effort apply when a review is queued." />
+      <SheetHead title="Post-mortem settings" subtitle="Changes apply to future merges. Crew changes also apply to reviews already waiting." />
       <SheetBody>
         <form id={formId} className="sheet-fields" aria-label="Post-mortem settings" onSubmit={(e) => { e.preventDefault(); onSave(); }}>
+          <PostmortemPolicyFields draft={draft} disabled={saving} onChange={onChange} />
           <PostmortemCrewField agents={agents} crew={draft.crew} disabled={saving} onChange={(crew) => onChange({ ...draft, crew })} />
           <label className="tuning-field">
             <span>Agent</span>
@@ -134,11 +160,13 @@ export function PostmortemDefaults({ drivers }: { drivers: DriverInfo[] }) {
   };
   useEffect(() => { load(); }, []);
   const save = async () => {
-    if (!draft) return;
+    if (!draft || !saved) return;
     setSaving(true);
     setSaveError(null);
     try {
-      setSaved(await api.configurePostmortem(draft));
+      const costThresholdUsd = Number.isFinite(draft.costThresholdUsd) && draft.costThresholdUsd >= 0
+        ? draft.costThresholdUsd : saved.costThresholdUsd;
+      setSaved(await api.configurePostmortem({ ...draft, costThresholdUsd }));
       setDraft(null);
       toast({ text: "Post-mortem settings saved" });
       refresh();
@@ -147,7 +175,7 @@ export function PostmortemDefaults({ drivers }: { drivers: DriverInfo[] }) {
   };
   return (
     <Section id="crew-postmortems" className="crew-section" title="Post-mortems"
-      aside={<span className="muted crew-section-note">A read-only review of task friction, queued after each merge</span>}>
+      aside={<span className="muted crew-section-note">Read-only reviews of merged tasks</span>}>
       <div className="rows card crew-list">
         <div className="crew-row crew-row-plain">
           <PostmortemSummary agents={agents} saved={saved} error={error} onRetry={load}

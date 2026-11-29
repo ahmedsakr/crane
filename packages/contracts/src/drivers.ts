@@ -45,8 +45,19 @@ export interface DriverSettings {
   effort: string | null;
 }
 
+export type PostmortemWhen = "always" | "friction" | "off";
+
+export const POSTMORTEM_WHEN_LABEL: Record<PostmortemWhen, string> = {
+  friction: "When there was friction",
+  always: "After every merge",
+  off: "Off",
+};
+
 /** Defaults for newly queued post-mortems. A null driver keeps the merged task's choice. */
 export interface PostmortemSettings extends DriverSettings {
+  when: PostmortemWhen;
+  /** A single run costing more than this amount in USD counts as friction. */
+  costThresholdUsd: number;
   driver: DriverName | null;
   /**
    * The crew members who run post-mortems, active or on-call, and the only ones

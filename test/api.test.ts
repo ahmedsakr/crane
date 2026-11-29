@@ -185,27 +185,35 @@ test("api: post-mortem defaults validate atomically, reset, and stay separate fr
     const save = (body: unknown) => app.request("/api/factory/postmortem", {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
     });
-    assert.deepEqual(await read(), { driver: null, model: null, effort: null, crew: [] });
-    const chosen = { driver: "claude-code", model: "sonnet", effort: "max", crew: [] };
+    const initial = { driver: null, model: null, effort: null, crew: [], when: "friction", costThresholdUsd: 5 };
+    assert.deepEqual(await read(), initial);
+    const policy = { when: "always", costThresholdUsd: 2.5 };
+    const chosen = { driver: "claude-code", model: "sonnet", effort: "max", crew: [], ...policy };
     assert.equal((await save(chosen)).status, 200);
     assert.deepEqual(await read(), chosen);
     for (const body of [null, [], true, 42, "text", { driver: "unknown" }, { driver: 42 },
       { driver: "codex", model: "valid", effort: "max" }, { model: "--flag" }, { model: "x", effort: 42 },
       { driver: "simulated", effort: "low" }, { driver: null, effort: "low" },
-      { crew: "a-jib" }, { crew: ["a-ghost"] }, { crew: null }, { model: "x", crew: [42] }]) {
+      { crew: "a-jib" }, { crew: ["a-ghost"] }, { crew: null }, { model: "x", crew: [42] },
+      { when: "sometimes", costThresholdUsd: 0 }, { when: null }, { when: "off", costThresholdUsd: -1 },
+      { costThresholdUsd: "2" }, { costThresholdUsd: null }]) {
       assert.equal((await save(body)).status, 400, JSON.stringify(body));
       assert.deepEqual(await read(), chosen, "a refused change saves nothing");
     }
     assert.equal(store.getSetting(driverModelKey("claude-code")), null);
     assert.equal(store.getSetting(driverEffortKey("claude-code")), null);
     assert.equal((await save({ model: " default ", effort: "HIGH" })).status, 200);
-    assert.deepEqual(await read(), { driver: "claude-code", model: null, effort: "high", crew: [] });
+    assert.deepEqual(await read(), { ...chosen, model: null, effort: "high" });
     assert.equal((await save({ driver: "codex", effort: "minimal" })).status, 200);
-    assert.deepEqual(await read(), { driver: "codex", model: null, effort: "minimal", crew: [] });
+    assert.deepEqual(await read(), { ...chosen, driver: "codex", model: null, effort: "minimal" });
     assert.equal((await save({ effort: null })).status, 200);
-    assert.deepEqual(await read(), { driver: "codex", model: null, effort: null, crew: [] });
+    assert.deepEqual(await read(), { ...chosen, driver: "codex", model: null, effort: null });
     assert.equal((await save({ driver: "default" })).status, 200);
-    assert.deepEqual(await read(), { driver: null, model: null, effort: null, crew: [] });
+    assert.deepEqual(await read(), { ...initial, ...policy });
+    const changed = await save({ when: "off", costThresholdUsd: 0 });
+    assert.equal(changed.status, 200);
+    assert.deepEqual(await changed.json(), { ...initial, when: "off", costThresholdUsd: 0 });
+    assert.deepEqual(await read(), { ...initial, when: "off", costThresholdUsd: 0 });
     assert.equal((await save({ driver: "simulated", model: null, effort: "default" })).status, 200);
     store.upsertAgent({ id: "a-hoist", name: "Hoist", driver: "simulated" });
     assert.equal((await save({ crew: ["a-hoist"] })).status, 200);

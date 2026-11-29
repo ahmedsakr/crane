@@ -14,12 +14,30 @@ import {
   type DriverSettings,
   type Lookout,
   type MaintenanceRole,
+  type PostmortemWhen,
   type TaskRunOptions,
 } from "@crane/contracts";
 import { checkName } from "./actions/access-rules.js";
 import type { RunnersRequired } from "./settings.js";
 
 export type TaskAgentInput = TaskRunOptions & { runnerId?: string | null };
+
+export type PostmortemInput = Partial<DriverSettings> & {
+  driver?: string | null;
+  crew?: string[];
+  when?: string;
+  costThresholdUsd?: number;
+};
+
+export function checkPostmortemWhen(input: unknown): PostmortemWhen {
+  if (input === "always" || input === "friction" || input === "off") return input;
+  throw new Error("Choose when post-mortems run: always, friction, or off");
+}
+
+export function checkPostmortemCostThreshold(input: unknown): number {
+  if (typeof input === "number" && Number.isFinite(input) && input >= 0) return input;
+  throw new Error("Enter a post-mortem cost threshold of zero or more in USD");
+}
 
 export const checkRunnerName = (input: unknown): string => checkName(input);
 
