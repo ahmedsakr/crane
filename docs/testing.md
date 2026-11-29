@@ -58,6 +58,29 @@ is ignored by typecheck selection, but a change set with no typecheck input
 still falls back fully. See [exact selection rules](nx.md#commands) and
 [test ownership](test-groups.md#enumeration-and-conservative-selection).
 
+## Agent prompt budgets
+
+Build the workspace packages before measuring or running the budget suite
+directly:
+
+```sh
+npm run build:packages && node --import tsx scripts/prompt-sizes.ts
+node --import tsx test/prompt-budget.test.ts
+```
+
+The script and suite share deterministic fixtures in `test/support/` and use
+Crane's prompt builders. The script prints total characters, estimated tokens
+(characters divided by four), and the size of each prompt and brief. It
+measures Crane-rendered text, including the system and resume prompts resent
+to Claude. Provider instructions, repository files and prior session history
+are outside this measurement.
+
+The `factory-agents` suite allows each variant to grow up to 5% above its
+recorded character baseline. After reducing prompts, rerun the script and
+lower the affected baselines to the measured totals. Keep fixture inputs
+stable when measuring a prompt change so the output comparison reflects that
+change.
+
 ## Cache controls
 
 Nx uses only the ignored `.nx/` cache in each checkout, with no required daemon

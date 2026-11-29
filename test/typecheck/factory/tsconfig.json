@@ -21,6 +21,7 @@
     "../../merge.test.ts",
     "../../postmortem.test.ts",
     "../../process-trees.test.ts",
+    "../../prompt-budget.test.ts",
     "../../queue.test.ts",
     "../../refusal-context.test.ts",
     "../../remote-dispatch.test.ts",

@@ -45,7 +45,7 @@ export function codexArgs(opts: { cwd: string; readOnly: boolean; resume?: strin
 }
 
 /** Codex has no separate system prompt flag, so Crane's brief leads the first message. */
-function codexPrompt(ctx: RunContext, resume?: string): string {
+export function codexPrompt(ctx: RunContext, resume?: string): string {
   if (resume) return resumePrompt(ctx);
   const brief = systemPrompt(ctx.task, ctx.repo, ctx.job, { agentCommits: false, sandboxed: true, checks: ctx.checks });
   return `${brief}\n\n---\n\n${userPrompt(ctx.task, ctx.job, ctx)}`;

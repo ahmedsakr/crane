@@ -56,7 +56,10 @@ export const TEST_GROUPS: readonly TestGroup[] = [
   },
   {
     id: "factory-agents", kind: "package", projects: ["@crane/factory"],
-    suites: suites("agent-logs", "auto-mode", "costs", "drivers", "guard-refusals", "limits", "refusal-context", "restart", "task-context", "visual-review-prompts"),
+    suites: suites(
+      "agent-logs", "auto-mode", "costs", "drivers", "guard-refusals", "limits",
+      "prompt-budget", "refusal-context", "restart", "task-context", "visual-review-prompts",
+    ),
   },
   {
     id: "factory-execution", kind: "package", projects: ["@crane/factory"],

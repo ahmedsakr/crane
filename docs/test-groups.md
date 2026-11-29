@@ -19,7 +19,7 @@ once. Group ids are stable interfaces for `scripts/tasks.ts`:
 | `backend-runtime` | Actor context and runtime helpers |
 | `storage` | Store persistence, indexes, claims, analytics and summaries |
 | `factory-actions` | Operator actions, goals, crew, queue, scheduling and retention settings |
-| `factory-agents` | Agent runs, drivers, cost, prompts, evidence and restart |
+| `factory-agents` | Agent runs, drivers, cost, prompt budgets (`test/prompt-budget.test.ts`), evidence and restart |
 | `factory-execution` | Work and merge execution, checks, storage diagnostics and worktrees |
 | `storage-agent-evidence`, `storage-check-reports` | Stored command/cost evidence from drivers and check report evidence from the protocol |
 | `http` | Routes, authentication, exposure and sign-in limiting |
