@@ -2,6 +2,18 @@ import { safeEvidenceText } from "./command-evidence.js";
 import type { CommandEvidence } from "@crane/contracts";
 import { describeOutcome, type CheckRecord } from "./check-results.js";
 
+function freshness(record: CheckRecord, finalFingerprint: string | null): string {
+  const start = record.startFingerprint;
+  const finish = record.finishFingerprint;
+  if (start && [finish, finalFingerprint].some((fingerprint) => fingerprint && fingerprint !== start)) {
+    return " [stale: worktree changed after the check started]";
+  }
+  if (!start || !finalFingerprint || (record.status !== "running" && !finish)) {
+    return " [freshness unknown: worktree fingerprint unavailable]";
+  }
+  return "";
+}
+
 /** Keep only textual diagnostics and known result metadata, never images or arbitrary SDK fields. */
 export function claudeToolResult(block: Record<string, unknown>, metadata: unknown) {
   const result = metadata && typeof metadata === "object" ? metadata as Record<string, unknown> : {};
@@ -42,10 +54,10 @@ function exitCodeSource(exitCode: number | null, result: Record<string, unknown>
  * records say about checks this invocation started. Exit codes here come from
  * the handle's own process wait, not from tool success or output text.
  */
-export function checkResultsSummary(records: readonly CheckRecord[]): string {
+export function checkResultsSummary(records: readonly CheckRecord[], finalFingerprint: string | null): string {
   if (!records.length) return "";
   const lines = records.map((record) =>
-    `${record.name}: ${describeOutcome(record)}, ${JSON.stringify(safeEvidenceText(record.command, 240).text)}`);
+    `${record.name}: ${describeOutcome(record)}${freshness(record, finalFingerprint)}, ${JSON.stringify(safeEvidenceText(record.command, 240).text)}`);
   return `Crane check handle results for this invocation, read from the handle's records in .crane/checks: ${lines.join("; ")}. These are local agent checks, separate from Crane's review and merge checks.`;
 }
 

@@ -12,13 +12,14 @@
  * here is what the driver reads back (`check-results.ts`). Node modules only.
  */
 import { spawn } from "node:child_process";
-import { closeSync, openSync, readSync, statSync } from "node:fs";
+import { closeSync, openSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { constants } from "node:os";
 import {
-  CHECK_NAME, LOST_EXIT, STILL_RUNNING_EXIT, describeOutcome, ensureChecksDir, readCheckRecord, writeCheckRecord,
+  CHECK_NAME, LOST_EXIT, STILL_RUNNING_EXIT, describeOutcome, ensureChecksDir, readCheckRecord, worktreeFingerprint, writeCheckRecord,
   type CheckRecord,
 } from "./check-results.js";
+import { failureDigest, logTail, testCounts } from "./check-output.js";
 
 const USAGE_EXIT = 64;
 const DEFAULT_WAIT_SECONDS = 300;
@@ -31,29 +32,18 @@ function usage(message: string): never {
   process.exit(USAGE_EXIT);
 }
 
-function tail(path: string, lines: number): string {
-  try {
-    const size = statSync(path).size;
-    const length = Math.min(size, 8192);
-    const buffer = Buffer.alloc(length);
-    const fd = openSync(path, "r");
-    readSync(fd, buffer, 0, length, size - length);
-    closeSync(fd);
-    return buffer.toString("utf8").trimEnd().split("\n").slice(-lines).join("\n");
-  } catch {
-    return "";
-  }
-}
-
 function elapsed(record: CheckRecord, until = Date.now()): string {
   return `${((until - Date.parse(record.startedAt)) / 1000).toFixed(1)}s`;
 }
 
-function printResult(record: CheckRecord): void {
-  const output = tail(record.log, 20);
-  if (output) process.stdout.write(`${output}\n\n`);
+async function printResult(record: CheckRecord): Promise<void> {
+  if (record.status === "failed") {
+    const output = await failureDigest(record.log);
+    if (output) process.stdout.write(`${output}\n`);
+  }
+  const counts = record.status === "passed" ? await testCounts(record.log) : "";
   const end = record.finishedAt ? Date.parse(record.finishedAt) : Date.now();
-  process.stdout.write(`crane-check ${record.name}: ${describeOutcome(record)} after ${elapsed(record, end)}; full log ${record.log}\n`);
+  process.stdout.write(`crane-check ${record.name}: ${describeOutcome(record)} after ${elapsed(record, end)}${counts ? `; ${counts}` : ""}; full log ${JSON.stringify(record.log)}\n`);
 }
 
 function exitStatus(record: CheckRecord): number {
@@ -65,32 +55,36 @@ function exitStatus(record: CheckRecord): number {
 function run(name: string, argv: string[]): void {
   const command = argv.join(" ").trim();
   if (!command) usage("run needs a command after --");
-  const dir = ensureChecksDir(process.cwd());
+  const root = process.cwd();
+  const dir = ensureChecksDir(root);
   const log = join(dir, `${name}.log`);
   const fd = openSync(log, "w");
   const record: CheckRecord = {
     name, command, pid: process.pid, status: "running", exitCode: null, signal: null,
     startedAt: new Date().toISOString(), finishedAt: null, log,
+    startFingerprint: worktreeFingerprint(root), finishFingerprint: null,
   };
   writeCheckRecord(dir, record);
   const child = spawn(command, { shell: true, stdio: ["ignore", fd, fd] });
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => child.kill(signal));
   let done = false;
-  const finish = (exitCode: number | null, signal: string | null) => {
+  const finish = async (exitCode: number | null, signal: string | null) => {
     if (done) return;
     done = true;
     closeSync(fd);
     const status = exitCode === 0 ? "passed" : "failed";
-    const final: CheckRecord = { ...record, status, exitCode, signal, finishedAt: new Date().toISOString() };
+    const final: CheckRecord = {
+      ...record, status, exitCode, signal, finishedAt: new Date().toISOString(), finishFingerprint: worktreeFingerprint(root),
+    };
     writeCheckRecord(dir, final);
-    printResult(final);
-    process.exit(exitStatus(final));
+    process.exitCode = exitStatus(final);
+    await printResult(final);
   };
   child.on("error", (error) => {
     process.stderr.write(`crane-check: couldn't start ${name}: ${error.message}\n`);
-    finish(127, null);
+    void finish(127, null);
   });
-  child.on("exit", (code, signal) => finish(code, signal));
+  child.on("exit", (code, signal) => { void finish(code, signal); });
 }
 
 function alive(pid: number): boolean {
@@ -113,7 +107,7 @@ function waitSeconds(args: string[]): number {
 
 function progress(record: CheckRecord): string {
   const size = statSync(record.log, { throwIfNoEntry: false })?.size ?? 0;
-  const last = tail(record.log, 1);
+  const last = logTail(record.log, 1);
   return `crane-check ${record.name}: still running after ${elapsed(record)} (log ${size} bytes${last ? `, last line: ${last.slice(0, 200)}` : ""})`;
 }
 
@@ -121,12 +115,12 @@ async function wait(name: string, seconds: number): Promise<void> {
   const dir = ensureChecksDir(process.cwd());
   const started = Date.now();
   const deadline = started + seconds * 1000;
-  let reported = started;
   for (;;) {
     const record = readCheckRecord(dir, name);
     if (record && record.status !== "running") {
-      printResult(record);
-      process.exit(exitStatus(record));
+      process.exitCode = exitStatus(record);
+      await printResult(record);
+      return;
     }
     if (record && !alive(record.pid)) {
       process.stdout.write(`crane-check ${name}: its runner stopped without recording a result; the outcome is unknown. Log ${record.log}\n`);
@@ -136,10 +130,6 @@ async function wait(name: string, seconds: number): Promise<void> {
     if (record && Date.now() >= deadline) {
       process.stdout.write(`${progress(record)}. Run wait again for the result.\n`);
       process.exit(STILL_RUNNING_EXIT);
-    }
-    if (record && Date.now() - reported >= 30_000) {
-      reported = Date.now();
-      process.stdout.write(`${progress(record)}\n`);
     }
     await new Promise((resolve) => setTimeout(resolve, 500));
   }

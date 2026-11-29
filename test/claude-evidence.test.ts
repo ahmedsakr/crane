@@ -1,9 +1,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claudeToolResult, claudeValidationSummary } from "../packages/agent-drivers/src/claude-evidence.js";
+import { checkResultsSummary, claudeToolResult, claudeValidationSummary } from "../packages/agent-drivers/src/claude-evidence.js";
+import type { CheckRecord } from "../packages/agent-drivers/src/check-results.js";
 import { CommandTracker } from "../packages/agent-drivers/src/command-evidence.js";
 import type { CommandEvidence } from "@crane/contracts";
 import { claudeResultShapes } from "./support/claude-results.js";
+
+test("Claude check evidence distinguishes stale, unchanged and unavailable snapshots", () => {
+  const record: CheckRecord = {
+    name: "lint", command: "npm run lint", pid: 100, status: "passed", exitCode: 0, signal: null,
+    startedAt: "2026-01-01T01:00:00Z", finishedAt: "2026-01-01T01:00:01Z", log: "lint.log",
+    startFingerprint: "start", finishFingerprint: "start",
+  };
+  assert.match(checkResultsSummary([record], "edited"), /passed \(exit 0\) \[stale:/);
+  assert.match(checkResultsSummary([{ ...record, finishFingerprint: "edited" }], "start"), /passed \(exit 0\) \[stale:/);
+  assert.doesNotMatch(checkResultsSummary([record], "start"), /stale|freshness unknown/);
+  assert.match(checkResultsSummary([record], null), /freshness unknown/);
+  assert.match(checkResultsSummary([{ ...record, startFingerprint: null, finishFingerprint: null }], "start"), /freshness unknown/);
+});
 
 for (const fixture of claudeResultShapes) {
   test(`Claude result shape: ${fixture.name}`, () => {

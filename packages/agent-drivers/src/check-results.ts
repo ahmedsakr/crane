@@ -1,4 +1,9 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync,
+  readFileSync, readlinkSync, readSync, renameSync, statSync, writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
 /**
@@ -26,7 +31,50 @@ export interface CheckRecord {
   signal: string | null;
   startedAt: string;
   finishedAt: string | null;
+  startFingerprint: string | null;
+  finishFingerprint: string | null;
   log: string;
+}
+
+function gitSnapshot(cwd: string, args: string[]): Buffer {
+  return execFileSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", ...args], {
+    cwd, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 32 * 1024 * 1024,
+  });
+}
+
+function untrackedDigest(path: string, buffer: Buffer): string {
+  const hash = createHash("sha256");
+  const stat = lstatSync(path);
+  if (stat.isSymbolicLink()) return `link:${hash.update(readlinkSync(path, { encoding: "buffer" })).digest("hex")}`;
+  if (!stat.isFile()) throw new Error("Unsupported untracked file type");
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error("Untracked file type changed");
+    let bytes: number;
+    while ((bytes = readSync(fd, buffer)) > 0) hash.update(buffer.subarray(0, bytes));
+    return `${stat.mode}:${hash.digest("hex")}`;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Snapshot identity only. Missing Git evidence must never change the check's exit code. */
+export function worktreeFingerprint(root: string): string | null {
+  try {
+    const head = gitSnapshot(root, ["rev-parse", "--verify", "HEAD"]).toString("ascii").trim();
+    const status = gitSnapshot(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"]);
+    const diff = gitSnapshot(root, ["diff", "--binary", "--no-ext-diff", "--no-textconv", "HEAD", "--"]);
+    const hash = createHash("sha256").update(status).update("\0").update(diff).update("\0");
+    // Porcelain lists untracked paths, while diff HEAD omits their contents.
+    const untracked = status.toString("utf8").split("\0").filter((entry) => entry.startsWith("?? "));
+    if (untracked.length) {
+      const buffer = Buffer.alloc(64 * 1024);
+      for (const entry of untracked) hash.update(untrackedDigest(join(root, entry.slice(3)), buffer)).update("\0");
+    }
+    return `${head}:${hash.digest("hex")}`;
+  } catch {
+    return null;
+  }
 }
 
 export function checksDir(root: string): string {
@@ -61,6 +109,8 @@ function parseRecord(text: string): CheckRecord | null {
       status: value.status as CheckRecord["status"], exitCode,
       signal: typeof value.signal === "string" ? value.signal : null,
       startedAt: value.startedAt, finishedAt: typeof value.finishedAt === "string" ? value.finishedAt : null,
+      startFingerprint: typeof value.startFingerprint === "string" ? value.startFingerprint : null,
+      finishFingerprint: typeof value.finishFingerprint === "string" ? value.finishFingerprint : null,
       log: typeof value.log === "string" ? value.log : "",
     };
   } catch {
