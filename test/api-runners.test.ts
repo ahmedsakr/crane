@@ -2,7 +2,7 @@ import "../src/application.js";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { actorSnapshot, craneHome, worktreesDir } from "@crane/backend-runtime";
 import { RUNNER_LIMITS, type EventActor, type Overview, type RunnerJobKind, type TaskDetail } from "@crane/contracts";
@@ -10,6 +10,7 @@ import { OperatorActions, type IssuedRunner } from "@crane/factory/actions";
 import { createApp } from "@crane/http-server";
 import { Store } from "@crane/storage";
 import { PUBLIC_ROUTES } from "../packages/http-server/src/auth.js";
+import { multipartBoundary, multipartParts } from "../packages/http-server/src/multipart.js";
 import { call } from "./support/api-client.js";
 import { testHome } from "./support/fixtures.js";
 
@@ -182,6 +183,101 @@ test("runner API: accepts raw screenshots and multipart job returns", async (t) 
   await checked(await app.request(`${job}/result`, { method: "POST", headers, body: form }), 204);
   assert.deepEqual(store.runners.job(id)?.result, { outcome: "succeeded", finalText: "Report" });
   assert.deepEqual(readFileSync(join(craneHome(), "runner-incoming", `${id}.bundle`)), Buffer.from(bytes));
+});
+
+type RawPart = { name: string; filename?: string; data: string | Uint8Array };
+
+/** A multipart body built by hand, so tests control part order, framing and truncation. */
+function multipart(boundary: string, parts: RawPart[], close = true): Buffer {
+  const pieces = parts.flatMap(({ name, filename, data }) => [
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"${filename === undefined ? "" : `; filename="${filename}"`}\r\n`),
+    Buffer.from(filename === undefined ? "\r\n" : "Content-Type: application/octet-stream\r\n\r\n"),
+    Buffer.from(data), Buffer.from("\r\n"),
+  ]);
+  return Buffer.concat([Buffer.from("preamble\r\n"), ...pieces, Buffer.from(close ? `--${boundary}--\r\n` : "")]);
+}
+
+/** `bytes` as a stream of `size`-byte chunks, counting how many were read. */
+function chunked(bytes: Buffer, size: number, reads = { count: 0 }): ReadableStream<Uint8Array> {
+  let offset = 0;
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (offset >= bytes.length) return controller.close();
+      reads.count++;
+      controller.enqueue(new Uint8Array(bytes.subarray(offset, offset += size)));
+    },
+  }, { highWaterMark: 0 });
+}
+
+test("runner API: multipart returns stream the bundle to disk in any part order and chunking", async (t) => {
+  testHome(t);
+  const { store, actions, app, robin, queueJob } = setup(t);
+  const { runner, token } = actions.addRunner(robin.actor, { name: "Laptop" });
+  const { id } = queueJob(runner.id);
+  await checked(await call(app, "POST", claimPath, { headers: bearer(token) }), 200);
+  const boundary = "----crane-test-boundary";
+  // Bytes that look like the start of a delimiter, so chunk edges split near-matches.
+  const bundle = Buffer.concat([randomBytes(3 * 1024 * 1024 + 17), Buffer.from(`\r\n--${boundary.slice(0, -1)}`), randomBytes(99)]);
+  const raw = multipart(boundary, [{ name: "bundle", filename: "", data: bundle }, { name: "result", data: JSON.stringify({ outcome: "succeeded" }) }]);
+  const headers = { ...bearer(token), "content-type": `multipart/form-data; boundary="${boundary}"` };
+  const response = await app.request(`/api/runner/jobs/${id}/result`, { method: "POST", headers, body: chunked(raw, 4093), duplex: "half" } as RequestInit);
+  await checked(response, 204);
+  assert.equal(store.runners.job(id)?.state, "returned");
+  const incoming = join(craneHome(), "runner-incoming");
+  assert.deepEqual(readdirSync(incoming), [`${id}.bundle`]);
+  assert.ok(readFileSync(join(incoming, `${id}.bundle`)).equals(bundle));
+});
+
+test("runner API: a refused multipart return leaves no staged file and the job running", async (t) => {
+  testHome(t);
+  const { store, actions, app, robin, queueJob } = setup(t);
+  const { runner, token } = actions.addRunner(robin.actor, { name: "Laptop" });
+  const { id } = queueJob(runner.id);
+  await checked(await call(app, "POST", claimPath, { headers: bearer(token) }), 200);
+  const boundary = "b0undary";
+  const bundle = { name: "bundle", filename: "return.bundle", data: randomBytes(256 * 1024) };
+  const result = { name: "result", data: JSON.stringify({ outcome: "succeeded" }) };
+  const cases: [string, Buffer, number][] = [
+    ["truncated", multipart(boundary, [bundle, result], false), 400],
+    ["bad result JSON", multipart(boundary, [bundle, { ...result, data: "{not json" }]), 400],
+    ["an extra part", multipart(boundary, [bundle, result, { name: "extra", data: "x" }]), 400],
+    ["two bundles", multipart(boundary, [bundle, bundle, result]), 400],
+    ["no bundle", multipart(boundary, [result]), 400],
+    ["a bundle sent as text", multipart(boundary, [result, { name: "bundle", data: "bytes" }]), 400],
+    ["an oversized result", multipart(boundary, [bundle, { ...result, data: " ".repeat(RUNNER_LIMITS.resultBytes + 1) }]), 413],
+  ];
+  const incoming = join(craneHome(), "runner-incoming");
+  for (const [label, raw, status] of cases) {
+    const headers = { ...bearer(token), "content-type": `multipart/form-data; boundary=${boundary}` };
+    const response = await app.request(`/api/runner/jobs/${id}/result`, { method: "POST", headers, body: chunked(raw, 65536), duplex: "half" } as RequestInit);
+    await checked(response, status);
+    assert.deepEqual(existsSync(incoming) ? readdirSync(incoming) : [], [], label);
+    assert.equal(store.runners.job(id)?.state, "claimed", label);
+  }
+});
+
+test("multipart reader: finds delimiters split across one-byte chunks and skips unread parts", async () => {
+  const boundary = "x--y";
+  const raw = multipart(boundary, [
+    { name: "first", data: "skipped\r\n--x--" },
+    { name: "second", filename: "a.bin", data: "kept\r\n--x--z-not-a-delimiter" },
+  ]);
+  const seen: [string, string | null, string][] = [];
+  for await (const part of multipartParts(chunked(raw, 1), boundary)) {
+    if (part.name === "first") {
+      for await (const _ of part.body) break;
+      seen.push([part.name, part.filename, ""]);
+      continue;
+    }
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of part.body) chunks.push(chunk);
+    seen.push([part.name, part.filename, Buffer.concat(chunks).toString()]);
+  }
+  assert.deepEqual(seen, [["first", null, ""], ["second", "a.bin", "kept\r\n--x--z-not-a-delimiter"]]);
+  assert.equal(multipartBoundary('multipart/form-data; boundary="a b"'), "a b");
+  assert.equal(multipartBoundary("multipart/form-data; charset=utf-8; boundary=abc"), "abc");
+  assert.equal(multipartBoundary("multipart/form-data"), null);
+  assert.equal(multipartBoundary("multipart/mixed; boundary=abc"), null);
 });
 
 test("runner API: streams the bundle with its refs and removes the temporary file", { timeout: 5000 }, async (t) => {

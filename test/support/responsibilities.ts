@@ -191,6 +191,8 @@ const ALLOWED_MODULES: Record<string, string[]> = {
   // Startup certificate validation only reads files and creates a TLS context; it never changes factory state.
   "cli/tls": ["loadTls", "TlsOptions"],
   "server/body": ["*"],
+  // The streaming multipart reader only parses a request body; staging and returns go through OperatorActions.
+  "server/multipart": ["*"],
   "server/security": ["*"],
   // The session cookie, the gate's per-request check, and who a signed-in request acts as. Sessions change only
   // through OperatorActions.

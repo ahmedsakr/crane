@@ -43,6 +43,7 @@ import * as review from "./actions/review.js";
 import * as runners from "./actions/runners.js";
 import * as runnerJobs from "./actions/runner-jobs.js";
 import type { OutgoingBundle } from "./remote/bundle.js";
+import type { StagedBundle } from "./remote/incoming.js";
 import * as schedules from "./actions/schedules.js";
 import * as settings from "./actions/settings.js";
 import * as tasks from "./actions/tasks.js";
@@ -56,6 +57,7 @@ export type { AcceptInput, IssuedInvite } from "./actions/access-invites.js";
 export type { TaskAgentInput } from "./action-inputs.js";
 export type { IssuedRunner, NewRunnerInput } from "./actions/runners.js";
 export type { OutgoingBundle } from "./remote/bundle.js";
+export type { StagedBundle } from "./remote/incoming.js";
 
 /**
  * Everything an operator can do, shared by the web UI and the CLI so both
@@ -343,7 +345,12 @@ export class OperatorActions {
     return runnerJobs.storeJobScreenshot(this.access, runner, jobId, name, bytes);
   }
 
-  returnJob(runner: RunnerRecord, jobId: unknown, result: unknown, bundle?: Uint8Array | null): void {
+  /** The caller passes the staged bundle to `returnJob`, then calls its `remove` either way. */
+  stageJobBundle(runner: RunnerRecord, jobId: unknown, chunks: AsyncIterable<Uint8Array>): Promise<StagedBundle> {
+    return runnerJobs.stageJobBundle(this.access, runner, jobId, chunks);
+  }
+
+  returnJob(runner: RunnerRecord, jobId: unknown, result: unknown, bundle?: Uint8Array | StagedBundle | null): void {
     runnerJobs.returnJob(this.access, runner, jobId, result, bundle);
   }
 
