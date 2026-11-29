@@ -34,6 +34,8 @@ export interface AgentRun extends RunUsage {
   kind: RunKind;
   agentId: string | null;
   driver: string;
+  /** The effort passed to the driver, or null when it followed its own default or was unrecorded. */
+  effort: string | null;
   /** The container the run was sent to, or null for the factory's own crew. */
   runnerId: string | null;
   outcome: RunOutcome;

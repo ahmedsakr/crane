@@ -87,6 +87,7 @@ export function toRun(r: Row): AgentRun {
     agentId: (r.agent_id as string) ?? null,
     driver: r.driver as string,
     runnerId: (r.runner_id as string | null) ?? null,
+    effort: (r.effort as string) ?? null,
     model: (r.model as string) ?? null,
     outcome: r.outcome as RunOutcome,
     costUsd: r.cost_usd as number,

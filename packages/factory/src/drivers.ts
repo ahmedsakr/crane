@@ -9,7 +9,9 @@ import {
   type DriverInfo,
   type DriverName,
   type DriverSettings,
+  type Task,
 } from "@crane/contracts";
+import type { Store } from "@crane/storage";
 import { driverEffortKey, driverModelKey } from "./settings.js";
 
 /**
@@ -20,6 +22,16 @@ export function driverSettings(getSetting: (key: string) => string | null, name:
   return {
     model: getSetting(driverModelKey(name)) || null,
     effort: getSetting(driverEffortKey(name)) || null,
+  };
+}
+
+/** Task overrides and captured settings belong to the driver they were chosen for. */
+export function taskDriverSettings(store: Store, task: Task, driver: string): DriverSettings {
+  const defaults = driverSettings(key => store.getSetting(key), driver);
+  const chosen = task.driver === driver ? task : null;
+  return {
+    model: chosen?.model ?? chosen?.driverSettings?.model ?? defaults.model,
+    effort: chosen?.effort ?? chosen?.driverSettings?.effort ?? defaults.effort,
   };
 }
 

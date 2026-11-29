@@ -1,3 +1,4 @@
+import "../src/application.js";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -5,6 +6,7 @@ import { withActor } from "@crane/backend-runtime";
 import type { EventActor, NewTask } from "@crane/contracts";
 import { AccessError, OperatorActions } from "@crane/factory/actions";
 import { Store } from "@crane/storage";
+import { runAgent } from "../packages/factory/src/agent-runner.js";
 import { plan, researchResult } from "./support/goal-fixture.js";
 
 const HOST: EventActor = { kind: "host", name: "crane" };
@@ -172,6 +174,48 @@ test("runner actions: post-mortems, retries, follow-ups and scheduled runs retai
   const run = store.listTasks({ assignee: "a-tests" })[0];
   assert.equal(run?.scheduleId, schedule.id);
   assert.equal(run?.runnerId, runner.id);
+});
+
+test("retry routing preserves the last work driver and effort when its defaults change", (t) => {
+  const { store, actions, input } = setup(t);
+  const task = actions.createTask(input);
+  const run = store.startRun({ taskId: task.id, kind: "work", agentId: null, driver: "claude-code", effort: "high" });
+  store.finishRun(run, "failed", null);
+  store.setSetting("factory_driver", "codex");
+  store.setStatus(task.id, "failed");
+
+  const retry = actions.retry(task.id);
+  assert.equal(retry.driver, "claude-code");
+  assert.equal(retry.effort, "high");
+  assert.equal(actions.retry(task.id, { driver: "codex" }).effort, null);
+  assert.equal(actions.retry(task.id, { driver: "default" }).driver, null);
+});
+
+test("retry routing records capture limits and pre-approval drift before invoking the driver", async (t) => {
+  const { store, actions, input } = setup(t);
+  const task = actions.createTask({ ...input, driver: "claude-code", effort: "high" });
+  store.updateTask(task.id, { status: "failed", report: { summary: "Capture deferred", findings: [], changedFiles: [],
+    visualReview: { required: true, reason: "UI changed", captureInstructions: "Capture /crew" } } });
+  const retry = actions.retry(task.id);
+  const messages = () => store.listEvents(retry.id).map(event => event.message).join("\n");
+  assert.match(messages(), /Claude Code at high effort.*Chromium support is unverified/);
+  actions.preApprove(retry.id);
+  actions.changeAgent(retry.id, { driver: "codex", effort: "medium" });
+  const claimed = store.claimNextTask("a-jib")!;
+  assert.equal(claimed.id, retry.id);
+  let ran = false;
+  const driver = { name: "codex", label: "Codex", available: async () => true, run: async () => {
+    ran = true;
+    assert.match(messages(), /changed after pre-approval from Claude Code at high effort.*to Codex at medium effort/);
+    assert.match(messages(), /Codex's sandbox blocks local listeners.*Pre-approval allows Crane to waive candidate visual review/);
+    return { report: { summary: "Ran", findings: [], changedFiles: [] } };
+  } };
+  await runAgent({ store, maxTurns: 0, retryDelayMs: 0 }, "a-jib", driver, {
+    task: claimed, cwd: "/repo", repo: null, signal: new AbortController().signal, emit: () => {},
+  });
+  assert.equal(ran, true);
+  assert.equal(store.listRuns(retry.id)[0]?.effort, "medium");
+  assert.ok(store.getTask(retry.id)?.preApprovedAt);
 });
 
 test("runner actions: requiring containers refuses missing routes for operator tasks and goals, while host work is exempt", (t) => {

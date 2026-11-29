@@ -21,6 +21,7 @@ export function migrate(db: Database.Database) {
   migrateCostsToRuns(db);
   migrateCostStatus(db);
   migrateRunnerColumns(db);
+  addMissingColumns(db, "runs", [["effort", "TEXT"]]);
 }
 
 /**
