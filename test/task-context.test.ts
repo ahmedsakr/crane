@@ -9,6 +9,7 @@ import type { TaskStatus } from "@crane/contracts";
 import { AgentRunError, type AgentDriver, type RunContext, type SiblingTask } from "@crane/agent-protocol";
 import { Store } from "@crane/storage";
 import { Factory } from "@crane/factory/runtime";
+import { runAgent } from "../packages/factory/src/agent-runner.js";
 import { siblingTasksFor } from "../packages/factory/src/task-context.js";
 import { resumePrompt, userPrompt } from "../packages/agent-drivers/src/prompts.js";
 
@@ -43,23 +44,17 @@ test("task context: includes only same-repo pending or unmerged siblings, readin
     { status: "running", branch: "crane/missing", hasCommits: null },
   ];
   const expected = cases.map(({ status, branch, hasCommits }) => {
-    const task = store.createTask({ ...base, title: `${status} setup` });
+    const task = store.createTask({ ...base, autonomy: "propose", title: `${status} setup` });
     // There are no sibling worktrees to inspect: all evidence must come from refs.
     store.updateTask(task.id, { status, branch, worktree: "/unavailable/sibling-worktree" });
     return { id: task.id, title: task.title, status, branch, hasCommits };
   });
   for (const status of ["merged", "rejected", "failed", "cancelled", "done"] as const) {
-    const task = store.createTask({ ...base, title: `Exclude ${status}` });
+    const task = store.createTask({ ...base, autonomy: "propose", title: `Exclude ${status}` });
     store.updateTask(task.id, { status, branch: status === "done" ? null : "crane/setup" });
   }
   const other = store.addRepo({ path: join(root, "other") });
   store.createTask({ ...base, repoId: other.id, title: "Other repo" });
-  // Finished observations must not crowd older prerequisites out of the bounded snapshot.
-  for (let i = 0; i < 205; i++) {
-    const task = store.createTask({ ...base, title: `Finished observation ${i}` });
-    store.updateTask(task.id, { status: "done" });
-  }
-
   const snapshot = await siblingTasksFor(store, current, repo);
   const byId = (a: SiblingTask, b: SiblingTask) => a.id.localeCompare(b.id);
   assert.deepEqual(snapshot.sort(byId), expected.sort(byId));
@@ -72,6 +67,62 @@ test("task context: includes only same-repo pending or unmerged siblings, readin
   const unknown = await siblingTasksFor(store, current, { ...repo, defaultBranch: "missing" });
   assert.ok(unknown.filter((s) => s.branch).every((s) => s.hasCommits === null));
   assert.equal(unknown.find((s) => !s.branch)?.hasCommits, false);
+});
+
+test("task context: filters inactive observations and branchless terminal tasks before the cap", async (t) => {
+  const store = new Store(":memory:");
+  t.after(() => store.close());
+  const repo = store.addRepo({ path: join(tmpdir(), "crane-context-no-checkout"), defaultBranch: "main" });
+  const base = { kind: "maintenance" as const, brief: "", repoId: repo.id };
+  const add = (autonomy: "observe" | "propose", status: TaskStatus, branch: string | null = null) => {
+    const task = store.createTask({ ...base, title: `${autonomy} ${status}`, autonomy });
+    store.updateTask(task.id, { status, branch });
+    return task;
+  };
+  const current = add("observe", "running");
+  const expected = [
+    add("observe", "queued"), add("observe", "running"),
+    add("propose", "queued"), add("propose", "running"), add("propose", "needs_review"),
+    add("propose", "approved", "crane/approved"), add("propose", "done", "crane/done"),
+  ];
+  add("propose", "approved");
+  add("propose", "done");
+  add("observe", "needs_review", "crane/observation");
+  add("observe", "merging");
+  add("observe", "done");
+  // Newer finished observations must not crowd older pending tasks out.
+  for (let i = 0; i < 205; i++) add("observe", "approved");
+
+  const snapshot = await siblingTasksFor(store, current, repo);
+  assert.deepEqual(snapshot.map(({ id }) => id), expected.map(({ id }) => id).reverse());
+
+  const backlog = Array.from({ length: 201 }, () => add("propose", "queued").id);
+  const capped = await siblingTasksFor(store, current, repo);
+  assert.deepEqual(capped.map(({ id }) => id), backlog.slice(1).reverse());
+});
+
+test("task context: post-mortem runs omit sibling context from the user prompt", async (t) => {
+  const store = new Store(":memory:");
+  t.after(() => store.close());
+  const repo = store.addRepo({ path: tmpdir(), defaultBranch: "main" });
+  const base = { kind: "maintenance" as const, brief: "", repoId: repo.id };
+  const source = store.createTask({ ...base, title: "Landed setup", autonomy: "propose" });
+  store.updateTask(source.id, { status: "merged" });
+  const task = store.createTask({ ...base, title: "Post-mortem", autonomy: "observe", postmortemOf: source.id });
+  store.createTask({ ...base, title: "Pending implementation", autonomy: "propose" });
+  const driver: AgentDriver = {
+    name: "test", label: "Test", available: async () => true,
+    run: async (ctx) => {
+      assert.equal(ctx.siblingTasks, undefined);
+      const prompt = userPrompt(ctx.task, ctx.job, ctx);
+      assert.match(prompt, /Landed setup/);
+      assert.doesNotMatch(prompt, /Other recent tasks in this repository|Pending implementation/);
+      return { report: { summary: "Done", findings: [], changedFiles: [] } };
+    },
+  };
+  await runAgent({ store, maxTurns: 0, retryDelayMs: 1 }, "context-agent", driver, {
+    task, repo, cwd: repo.path, signal: new AbortController().signal, emit: () => {},
+  });
 });
 
 test("task context: fresh and resumed prompts expose prerequisite state and preserve the brief", (t) => {
@@ -101,7 +152,7 @@ test("task context: fresh and resumed prompts expose prerequisite state and pres
 
 test("task context: factory supplies snapshots for fresh and resumed work runs", async (t) => {
   const { store, repo, base, current } = setup();
-  const sibling = store.createTask({ ...base, title: "Shared build setup" });
+  const sibling = store.createTask({ ...base, title: "Shared build setup", autonomy: "propose" });
   store.updateTask(sibling.id, { status: "needs_review", branch: "crane/empty" });
   const resumed = store.createTask({ ...base, title: "Resumed work" });
   store.updateTask(resumed.id, { sessionId: "earlier-session" });
@@ -160,7 +211,7 @@ test("task context: an agent hears why its worktree's dependencies couldn't be p
 
 test("task context: transient retries refresh sibling state before resuming", async (t) => {
   const { root, store, base, current } = setup();
-  const sibling = store.createTask({ ...base, title: "Shared setup" });
+  const sibling = store.createTask({ ...base, title: "Shared setup", autonomy: "propose" });
   store.updateTask(sibling.id, { status: "needs_review", branch: "crane/empty" });
   let calls = 0;
   const driver: AgentDriver = {

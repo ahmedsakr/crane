@@ -11,7 +11,7 @@ export async function siblingTasksFor(store: Store, task: Task, repo: Repo): Pro
     status: ["queued", "running", "needs_review", "approved", "merging", "done"],
     // Filter finished observations before capping the snapshot, so they can't hide pending work.
     limit: -1,
-  }).filter((t) => t.id !== task.id && (t.status !== "done" || t.branch)).slice(0, 200);
+  }).filter((sibling) => sibling.id !== task.id && includeSibling(sibling)).slice(0, 200);
   if (!siblings.length) return [];
   let branches: Set<string> | null = null;
   let unmerged: Set<string> | null = null;
@@ -30,6 +30,12 @@ export async function siblingTasksFor(store: Store, task: Task, repo: Repo): Pro
   return siblings.map(({ id, title, status, branch }) => ({
     id, title, status, branch, hasCommits: branchHasCommits(branch, branches, unmerged),
   }));
+}
+
+function includeSibling({ autonomy, status, branch }: Task): boolean {
+  if (status === "queued" || status === "running") return true;
+  if (autonomy === "observe") return false;
+  return !!branch || (status !== "approved" && status !== "done");
 }
 
 /** Null when the refs couldn't be read or the branch is missing: unknown, not evidence of no work. */
