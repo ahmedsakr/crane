@@ -23,9 +23,38 @@ const { GoalDecision } = await import(new URL("../web/src/pages/goals/GoalDecisi
 const { PlanEditor } = await import(new URL("../web/src/pages/goals/PlanEditor.tsx", import.meta.url).href) as Record<"PlanEditor", ComponentType<never>>;
 const { GoalView } = await import(new URL("../web/src/pages/GoalPage.tsx", import.meta.url).href) as Record<"GoalView", ComponentType<never>>;
 const { Timeline } = await import(new URL("../web/src/pages/task/Timeline.tsx", import.meta.url).href) as Record<"Timeline", ComponentType<never>>;
+const { DecisionBar } = await import(new URL("../web/src/pages/task/DecisionBar.tsx", import.meta.url).href) as Record<"DecisionBar", ComponentType<never>>;
+const { VisualReviewCard } = await import(new URL("../web/src/pages/task/VisualReviewCard.tsx", import.meta.url).href) as Record<"VisualReviewCard", ComponentType<never>>;
 
 const render = (component: ComponentType<never>, props: object) =>
   renderToStaticMarkup(h(MemoryRouter, null, h(component, props as never)));
+
+test("a visual waiver leaves the unmet criterion and its reported evidence visible at approval", () => {
+  const commit = "a".repeat(40);
+  const reviewTask = {
+    status: "needs_review", branch: "crane/post-mortems", preApprovedAt: "2026-01-01",
+    visualReview: { status: "waived", commit, note: "Visual review waived by operator pre-approval." },
+    acceptance: ["Default to post-mortems on friction", "Inspect screenshots at three sizes", "Document the settings"],
+    acceptanceChecks: ["npm test", "npm run typecheck"],
+    report: {
+      acceptance: [
+        { criterion: "Default to post-mortems on friction", met: true, evidence: "Confirmed the default." },
+        { criterion: "Inspect screenshots at three sizes", met: false, evidence: "The sandbox could not open Chromium." },
+      ],
+      validation: [{ phase: "review", commit, command: "npm test", status: "passed" }],
+    },
+  };
+  const actions = { busy: false };
+  const props = { task: reviewTask, main: "main", unmet: 3, actions };
+  const decision = render(DecisionBar, props);
+  assert.match(render(VisualReviewCard, props), /Visual review waived by operator pre-approval/);
+  assert.match(decision, /Inspect screenshots at three sizes.*The sandbox could not open Chromium/);
+  assert.match(decision, /Not reported.*Document the settings/);
+  assert.match(decision, /Not run.*npm run typecheck/);
+  assert.doesNotMatch(decision, /Default to post-mortems on friction|npm test/);
+  assert.match(decision, /<button class="btn btn-crane">Approve and merge<\/button>/);
+  assert.doesNotMatch(render(DecisionBar, { ...props, unmet: 0 }), /decision-acceptance/);
+});
 
 test("activity starts with at most 50 recent events and offers older entries even when all visible steps fold", () => {
   const events: TaskEvent[] = Array.from({ length: 51 }, (_, i) => ({
