@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyToolCall, type GuardContext } from "@crane/agent-policy";
+import { classifyToolCall, isAllowed, type GuardContext } from "@crane/agent-policy";
 import type { RunContext } from "@crane/agent-protocol";
 import type { Task } from "@crane/contracts";
 import { claudeArgs, toolsFor } from "../packages/agent-drivers/src/claude-code.js";
@@ -51,12 +51,31 @@ test("crane cli: the run's arguments carry the rules and the brief, and runs wit
     const prompt = after(args, "--append-system-prompt");
     assert.match(prompt, new RegExp(`node ${CLI} show <id> --events`));
     assert.match(prompt, new RegExp(`node ${CLI} tasks --all --json`));
+    assert.match(prompt, /--type blocked,error.*--since <eventId>.*--tail <n>.*--compact/);
     assert.match(prompt, /Only `tasks` and `show` are allowed/);
   }
   const without = { ...ctx, craneCli: undefined };
   const prompt = after(claudeArgs(without, "observe", toolsFor("observe")), "--append-system-prompt");
   assert.equal(prompt, systemPrompt(task, ctx.repo, undefined, {}));
   assert.doesNotMatch(prompt, /running factory's CLI/);
+});
+
+test("crane cli: investigate-only runs accept filtered log reads through their narrow rule and guard", () => {
+  for (const commandAccess of ["listed", "most", "auto"] as const) {
+    const run = { ...ctx, commandAccess };
+    const tools = toolsFor("observe", [], run.craneCli);
+    const guard = guardForRun(run, []);
+    const args = claudeArgs(run, "observe", tools, undefined, guard);
+    const rules = after(args, "--allowedTools").split(",").filter((rule) => rule.includes(CLI));
+    for (const mode of ["--events", "--json"]) {
+      const input = { command: `node ${CLI} show t-x ${mode} --type blocked,error --tail 3 --since 1 --compact` };
+      assert.ok(isAllowed(rules, "Bash", input), input.command);
+      if (guard) {
+        assert.equal(guard.profile, "inspect");
+        assert.equal(classifyToolCall({ tool: "Bash", input }, guard).decision, "pass", input.command);
+      }
+    }
+  }
 });
 
 test("crane cli: the guard lets the read commands through and still refuses operator actions", () => {
