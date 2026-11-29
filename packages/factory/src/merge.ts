@@ -180,8 +180,13 @@ async function attemptMerge(req: MergeRequest, base: MergeBase, branchSha: strin
 async function buildCandidate(req: MergeRequest, base: MergeBase): Promise<Candidate> {
   const { repo, task, workdir, emit, signal } = req;
   const branchSha = (await revParse(repo.path, `refs/heads/${task.branch!}`))!;
+  const alreadyLanded = await isAncestor(repo.path, branchSha, base.sha);
+  const verification = task.report?.landedRetry;
+  if (verification && (branchSha !== verification.base || !alreadyLanded)) {
+    throw new MergeError("The verification branch or default history changed. Retry to verify the current base.");
+  }
   let commit: string | null = null;
-  if (await isAncestor(repo.path, branchSha, base.sha)) {
+  if (alreadyLanded) {
     emit("note", `${task.branch} is already in ${base.label}`);
     await g(workdir, ["checkout", "--quiet", "--detach", base.sha]);
   } else {

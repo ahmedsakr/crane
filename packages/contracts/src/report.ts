@@ -17,6 +17,15 @@ export interface Report {
   completion?: { status: "completed" | "blocked" | "incomplete" | "already_satisfied"; reason: string; evidence: string };
   /** Factory-owned Git evidence, never read from agent output. */
   hasContribution?: boolean;
+  /** Factory-owned evidence that a retry's selected base contains a prior delivery. */
+  landedRetry?: {
+    sourceTaskId: string;
+    base: string;
+    commits: string[];
+    priorAcceptance: AcceptanceResult[];
+    priorChecks: Pick<ValidationRun, "command" | "commit" | "status">[];
+    priorApproval?: { eventId: number; message: string };
+  };
   /** Agent classification and capture steps. Operator decisions live on Task.visualReview. Missing means unknown. */
   visualReview?: { required: boolean; reason: string; captureInstructions?: string };
   /** Factory-owned evidence; never accepted from agent output. Full reports are available on task detail. */

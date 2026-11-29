@@ -249,6 +249,7 @@ function queueRetry(store: Store, m: Task, opts: TaskRunOptions): Task {
     ...run, assignee: m.assignee, runnerId: m.runnerId,
     // Captured settings would fill in for a model or effort the operator just cleared.
     driverSettings: run.driver === m.driver && !tuned ? m.driverSettings : null, postmortemOf: m.postmortemOf,
+    retryOf: m.id,
     // The same gates, but not a waiver: that approved the scope of the earlier run only.
     prerequisites: m.prerequisites, acceptance: m.acceptance, acceptanceChecks: m.acceptanceChecks, lookouts: m.lookouts });
   const on = opts.driver !== undefined || tuned ? ` on ${runLabel(run)}` : "";
