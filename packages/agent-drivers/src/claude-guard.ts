@@ -78,11 +78,14 @@ export function guardCommand(context: GuardContext): string {
 }
 
 /**
- * Inline settings for `claude --settings`: the guard as a PreToolUse hook,
- * plus Crane's context for the auto-mode classifier in an `auto` repo.
+ * Inline settings for `claude --settings`: session memory, plus the guard
+ * and auto-mode classifier context when the run uses them.
  */
-export function claudeSettings(context: GuardContext): Record<string, unknown> {
+export function claudeSettings(context?: GuardContext, disableAutoMemory = false): Record<string, unknown> | null {
+  const result = disableAutoMemory ? { autoMemoryEnabled: false } : {};
+  if (!context) return disableAutoMemory ? result : null;
   return {
+    ...result,
     hooks: {
       PreToolUse: [
         { matcher: GUARDED_TOOLS, hooks: [{ type: "command", command: guardCommand(context), timeout: GUARD_TIMEOUT_SECONDS }] },

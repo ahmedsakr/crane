@@ -46,7 +46,7 @@ test("crane cli: the run's arguments carry the rules and the brief, and runs wit
   for (const commandAccess of ["listed", "most", "auto"] as const) {
     const run = { ...ctx, commandAccess };
     const tools = toolsFor("observe", [], run.craneCli);
-    const args = claudeArgs(run, "observe", tools, undefined, guardForRun(run, []));
+    const args = claudeArgs(run, "observe", tools, { guard: guardForRun(run, []) });
     assert.ok(after(args, "--allowedTools").split(",").includes(`Bash(node ${CLI} show:*)`), commandAccess);
     const prompt = after(args, "--append-system-prompt");
     assert.match(prompt, new RegExp(`node ${CLI} show <id> --events`));
@@ -65,7 +65,7 @@ test("crane cli: investigate-only runs accept filtered log reads through their n
     const run = { ...ctx, commandAccess };
     const tools = toolsFor("observe", [], run.craneCli);
     const guard = guardForRun(run, []);
-    const args = claudeArgs(run, "observe", tools, undefined, guard);
+    const args = claudeArgs(run, "observe", tools, { guard });
     const rules = after(args, "--allowedTools").split(",").filter((rule) => rule.includes(CLI));
     for (const mode of ["--events", "--json"]) {
       const input = { command: `node ${CLI} show t-x ${mode} --type blocked,error --tail 3 --since 1 --compact` };

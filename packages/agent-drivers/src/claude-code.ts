@@ -1,9 +1,9 @@
 import type { AgentDriver, RunContext, RunResult } from "@crane/agent-protocol";
-import { cliAnswers } from "./cli.js";
+import { cliAnswers, detectClaudeIsolation, type ClaudeIsolation } from "./cli.js";
 import { resumePrompt, systemPrompt, userPrompt } from "./prompts.js";
 import { ALWAYS_DENIED, type GuardContext } from "@crane/agent-policy";
 import type { Autonomy } from "@crane/contracts";
-import { runAgentProcess, runResumingSession } from "./agent-process.js";
+import { cancelledRun, runAgentProcess, runResumingSession } from "./agent-process.js";
 import { ClaudeStream } from "./claude-stream.js";
 import { checkHandleCommand, claudeSettings, guardForRun } from "./claude-guard.js";
 import { craneCliCommand, craneCliRules } from "./crane-cli.js";
@@ -108,10 +108,22 @@ function checkHandleFor(autonomy: Autonomy): string | undefined {
   return autonomy === "observe" ? undefined : checkHandleCommand() ?? undefined;
 }
 
+interface ClaudeRunOptions {
+  resume?: string;
+  guard?: GuardContext;
+  isolation?: ClaudeIsolation;
+}
+
+function usesClaudeUserSettings(): boolean {
+  return process.env.CRANE_CLAUDE_USER_SETTINGS === "1";
+}
+
 export function claudeArgs(
-  ctx: RunContext, autonomy: Autonomy, tools: { allowed: string[]; denied: string[] }, resume?: string, guard?: GuardContext,
+  ctx: RunContext, autonomy: Autonomy, tools: { allowed: string[]; denied: string[] }, options: ClaudeRunOptions = {},
 ): string[] {
-  const settings = guard ? claudeSettings(guard) : null;
+  const { resume, guard } = options;
+  const isolation = usesClaudeUserSettings() ? undefined : options.isolation;
+  const settings = claudeSettings(guard, isolation?.disableAutoMemory);
   const mode = permissionMode(autonomy, guard);
   const args = [
     "-p",
@@ -131,8 +143,10 @@ export function claudeArgs(
   ];
   // Nobody can answer a prompt, so "would prompt" is a recognizable denial, including auto mode's pause.
   if (mode === "auto") args.push("--permission-prompts", "none");
+  if (isolation) args.push(...isolation.args);
+  if (settings) args.push("--settings", JSON.stringify(settings));
   // Hook events let the stream check that the guard answered for each command.
-  if (settings) args.push("--settings", JSON.stringify(settings), "--include-hook-events");
+  if (guard) args.push("--include-hook-events");
   if (ctx.maxTurns) args.push("--max-turns", String(ctx.maxTurns));
   if (resume) args.push("--resume", resume);
   const model = ctx.model || process.env.CRANE_MODEL;
@@ -167,7 +181,10 @@ export class ClaudeCodeDriver implements AgentDriver {
     return runResumingSession(ctx, (resume) => this.runOnce(ctx, resume));
   }
 
-  private runOnce(ctx: RunContext, resume?: string): Promise<RunResult> {
+  private async runOnce(ctx: RunContext, resume?: string): Promise<RunResult> {
+    if (ctx.signal.aborted) throw cancelledRun(resume ?? null);
+    const env = claudeEnv();
+    const isolation = usesClaudeUserSettings() ? undefined : await detectClaudeIsolation(this.bin, env);
     // Resolving conflicts means editing files, so it gets write tools. ALWAYS_DENIED
     // still applies: Crane, not the agent, commits the merge and pushes it.
     const autonomy: Autonomy = ctx.job ? "propose" : ctx.task.autonomy;
@@ -176,8 +193,8 @@ export class ClaudeCodeDriver implements AgentDriver {
     return runAgentProcess({
       bin: this.bin,
       label: this.label,
-      args: claudeArgs(ctx, autonomy, tools, resume, guard),
-      env: claudeEnv(),
+      args: claudeArgs(ctx, autonomy, tools, { resume, guard, isolation }),
+      env,
       prompt: resume ? resumePrompt(ctx, { commandAccess: guard?.access, checkHandle: checkHandleFor(autonomy) }) : userPrompt(ctx.task, ctx.job, ctx),
       resume,
       stream: new ClaudeStream(ctx, tools, resume, guard),

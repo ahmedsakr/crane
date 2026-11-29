@@ -258,6 +258,14 @@ Crane follows design A. Every write-capable Claude Code run gets inline `--setti
 
 `--allowedTools` and `--disallowedTools` (with `ALWAYS_DENIED`) are the same in every mode. `--permission-mode` is `acceptEdits` in listed and most access and `auto` in auto access; [Auto mode](#auto-mode) covers the rest of that wiring.
 
+### Claude Code session isolation
+
+Every Claude Code launch, including investigation and resume, uses `--strict-mcp-config --mcp-config '{"mcpServers":{}}'` to skip MCP server discovery and server instructions. `--setting-sources project,local` excludes user settings, user-installed plugins and skills, and the user's `CLAUDE.md`. Project and local settings, repository `CLAUDE.md`, and Crane's inline `--settings` still apply. Crane also sets `autoMemoryEnabled: false` in those inline settings, including on unhooked investigate-only runs. Claude Code still applies organization-managed policy.
+
+Crane probes each Claude executable once per process. It reads `claude --help` for advertised flags and `claude --version` for the auto-memory setting, available since 2.1.59. Older CLIs omit any isolation option they do not advertise or support. The two MCP flags are used together. See the [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference) and [auto-memory settings](https://code.claude.com/docs/en/memory#enable-or-disable-auto-memory).
+
+Set `CRANE_CLAUDE_USER_SETTINGS=1` in the environment of `crane serve` or `crane start` (or `crane runner start` for container jobs) to restore Claude Code's usual configuration loading, including user-level MCP servers. This skips Crane's isolation probes and arguments and keeps the run's existing permission mode, tool rules, and guard hook.
+
 ### Reading task logs
 
 Agents investigating earlier tasks, post-mortems especially, can read Crane's own records through the running factory's CLI. The factory passes its entry point (`<factory root>/bin/crane.js`) as `RunContext.craneCli`; using it rather than `npm run crane` from a checkout means the CLI always matches the live database's schema and never rebuilds a checkout's packages. `crane-cli.ts` turns it into `node <path>` and, for every Claude Code run, investigate-only included:
@@ -279,7 +287,7 @@ The guard protects the container's machine from its own agents; it doesn't prote
 
 ## Investigate-only runs
 
-Investigate-only (`observe`) tasks run inside the **operator's checkout**, not an isolated task worktree. Most commands and auto mode therefore never apply to them as they do to write tasks. In `listed` repos their arguments and allowlist are unchanged: no hook, the existing `default` permission mode, `READ_ONLY_TOOLS` plus operator rules, and explicit Edit/Write/MultiEdit/NotebookEdit denies alongside `ALWAYS_DENIED`.
+Investigate-only (`observe`) tasks run inside the **operator's checkout**, not an isolated task worktree. Most commands and auto mode therefore never apply to them as they do to write tasks. In `listed` repos these runs use the `default` permission mode, `READ_ONLY_TOOLS` plus operator rules, and explicit Edit/Write/MultiEdit/NotebookEdit denies alongside `ALWAYS_DENIED`. They run without a guard hook.
 
 In `most` and `auto` repos, Crane installs the same hook with `profile: "inspect"`. It keeps that read-only baseline and those denies, never adds broad `Bash`, and uses `--permission-mode manual` (the documented name; like `default`, it reports `default` in init). It passes no `autoMode` settings and never requests `--permission-mode auto`, so there is no classifier cost, classifier pause or auto-unavailable note. The hook can approve only a positive list of read-only command forms:
 

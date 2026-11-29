@@ -2,6 +2,19 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+export const CLAUDE_HELP = `Options:
+  --settings <file-or-json>  Load settings
+  --mcp-config <configs...> Load MCP configurations
+  --strict-mcp-config       Only use explicit MCP configurations
+  --setting-sources <sources> Select sources
+`;
+export const CLAUDE_VERSION = "2.1.332 (Claude Code)";
+
+const claudeProbes = `
+if (process.argv[2] === "--help") { console.log(${JSON.stringify(CLAUDE_HELP)}); process.exit(0); }
+if (process.argv[2] === "--version") { console.log(${JSON.stringify(CLAUDE_VERSION)}); process.exit(0); }
+`;
+
 /** A fake `claude` that records its arguments and replays the supplied JSON events. */
 export function fakeClaude(lines: object[]) {
   const dir = mkdtempSync(join(tmpdir(), "crane-fake-claude-"));
@@ -10,6 +23,7 @@ export function fakeClaude(lines: object[]) {
   writeFileSync(
     bin,
     `#!/usr/bin/env node
+${claudeProbes}
 const fs = require("fs");
 fs.writeFileSync(${JSON.stringify(join(dir, "args.json"))}, JSON.stringify(process.argv.slice(2)));
 for (const l of JSON.parse(fs.readFileSync(${JSON.stringify(join(dir, "lines.json"))}, "utf8"))) console.log(JSON.stringify(l));
@@ -33,6 +47,7 @@ export function fakeResumingClaude(): { bin: string; log: string } {
   writeFileSync(
     bin,
     `#!/usr/bin/env node
+${claudeProbes}
 const fs = require("node:fs");
 const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + "\\n");
