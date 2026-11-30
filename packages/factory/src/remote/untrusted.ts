@@ -28,7 +28,7 @@ const VERSION_CHARS = 64;
  * results, merge outcomes, retention and schedule markers. A container can't
  * set them, so its events never read as Crane's own.
  */
-const CRANE_DATA_KEYS = new Set(["actor", "validation", "merge", "retention", "scheduleId", "hold", "runnerJob"]);
+const CRANE_DATA_KEYS = new Set(["actor", "validation", "merge", "retention", "scheduleId", "hold", "runnerJob", "agentRunId"]);
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const text = (v: unknown, max: number): string | null => (typeof v === "string" ? v.slice(0, max) : null);

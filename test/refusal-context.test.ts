@@ -36,7 +36,7 @@ test("durable refusals reach every phase, resumed and fresh fallback prompts", (
     for (const job of jobs) {
       for (const prompt of [userPrompt(task, job, { priorRefusals }), resumePrompt({ task, job, priorRefusals })]) {
         assert.ok(prompt.includes(markerScan));
-        assert.ok(prompt.includes(`"eventId":${event.id}`));
+        assert.ok(prompt.includes(`"id":${event.id}`));
         assert.match(prompt, /"reason":null/);
         assert.match(prompt, /missing reason remains unknown/);
         assert.match(prompt, /including an equivalent native-tool call/);
@@ -53,7 +53,9 @@ test("durable refusals reach every phase, resumed and fresh fallback prompts", (
     const bounded = store.priorRefusals(task.id);
     assert.equal(bounded.length, 40);
     const prompt = userPrompt(task, undefined, { priorRefusals: bounded });
-    assert.ok(prompt.length < 22000);
+    assert.ok(prompt.length < 8000);
+    assert.equal(prompt.match(/"command":/g)?.length, 1);
+    assert.match(prompt, /"count":40/);
     assert.doesNotMatch(prompt, /hide-me|Do not infer a reason from this/);
     assert.match(prompt, /older entries may be omitted/);
   } finally {
@@ -72,9 +74,14 @@ test("runner refreshes refusals between editing, validation and transient retrie
       attempts++;
       if (ctx.job?.kind === "resolve_conflicts" && ctx.job.phase === "edit") {
         assert.deepEqual(ctx.priorRefusals, []);
+        ctx.emit("tool", "Ran cat file.ts", {
+          command: { commandId: "test:1", command: "cat file.ts", status: "completed", exitCode: 0 },
+        });
         store.addEvent(task.id, "blocked", "Marker scan refused", { tool: "Bash", command: markerScan, rules: [] });
       } else {
+        assert.equal(ctx.commandEvidence?.[0]?.run?.succeeded, true);
         assert.ok(userPrompt(ctx.task, ctx.job, ctx).includes(markerScan));
+        assert.doesNotMatch(userPrompt(ctx.task, ctx.job, ctx), /cat file\.ts/);
         if (attempts === 2) {
           store.addEvent(task.id, "blocked", "Native tool refused", { tool: "Grep", rules: [] });
           throw new AgentRunError("API Error: 503", { transient: true, sessionId: "retry" });
@@ -86,7 +93,8 @@ test("runner refreshes refusals between editing, validation and transient retrie
     } };
     for (const phase of ["edit", "validate"] as const) {
       await runAgent({ store, maxTurns: 0, retryDelayMs: 1 }, "refusal-agent", driver, {
-        task, repo: null, cwd: "/unused", signal: new AbortController().signal, emit: () => {},
+        task, repo: null, cwd: "/unused", signal: new AbortController().signal,
+        emit: (type, message, data) => { store.addEvent(task.id, type, message, data); },
         job: { kind: "resolve_conflicts", phase, base: "main", files: ["file.ts"] },
       });
     }

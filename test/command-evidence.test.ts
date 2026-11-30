@@ -86,7 +86,8 @@ test("command evidence survives reopening, recovers missing completions and reac
   let store = new Store(path);
   try {
     const task = store.createTask({ kind: "maintenance", title: "Recovery", brief: "", repoId: null, autonomy: "observe" });
-    const tracker = new CommandTracker((command) => store.addEvent(task.id, "tool", "command", { tool: "shell", command }));
+    const agentRunId = store.startRun({ taskId: task.id, kind: "work", agentId: null, driver: "codex" });
+    const tracker = new CommandTracker((command) => store.addEvent(task.id, "tool", "command", { tool: "shell", command, agentRunId }));
     tracker.record("started", { id: "done" }, "npm run typecheck", "session");
     tracker.record("completed", { id: "done", status: "completed", exit_code: 0 }, "npm run typecheck", "session");
     tracker.record("started", { id: "lost" }, "npm test", "session");
@@ -97,6 +98,7 @@ test("command evidence survives reopening, recovers missing completions and reac
     store.closeUnresolvedCommands();
     let evidence = store.commandEvidence(task.id);
     assert.deepEqual(evidence.map((c) => [c.status, c.exitCode]), [["completed", 0], ["unknown", null]]);
+    assert.ok(evidence.every((c) => c.run?.id === "run:" + agentRunId && !c.run.succeeded));
     assert.equal(store.listEvents(task.id).length, recoveredCount, "recovery is idempotent");
     // A completion arriving during graceful shutdown supersedes an unknown outcome.
     tracker.record("completed", { id: "lost", status: "completed", exit_code: 1 }, "npm test", "session");
@@ -112,10 +114,71 @@ test("command evidence survives reopening, recovers missing completions and reac
     evidence = store.commandEvidence(task.id);
     assert.equal(evidence.length, 40);
     assert.equal(evidence[0]!.itemId, "more-5");
-    assert.ok(resumePrompt({ commandEvidence: evidence }).length < 40000);
+    assert.ok(resumePrompt({ commandEvidence: evidence }).length < 14000);
     assert.ok(evidence.every((c) => c.status === "unknown"));
   } finally {
     store.close();
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("fresh prompts select the latest unfinished run and completed checks, collapsing repeats newest first", () => {
+  const store = new Store(":memory:");
+  try {
+    const task = store.createTask({ kind: "maintenance", title: "Recovery", brief: "", repoId: null, autonomy: "observe" });
+    const record = (outcome: "succeeded" | "cancelled", commands: string[]) => {
+      const agentRunId = store.startRun({ taskId: task.id, kind: "work", agentId: null, driver: "codex" });
+      const tracker = new CommandTracker((command) => store.addEvent(task.id, "tool", "command", { command, agentRunId }));
+      for (const [id, command] of commands.entries()) {
+        tracker.record("completed", { id: "item-" + id, status: "completed", exit_code: id === 0 ? 1 : 0 }, command, "shared-session");
+      }
+      store.finishRun(agentRunId, outcome, null);
+    };
+    const handle = "node '/path with spaces/check-handle.js' run unit -- 'npm test'";
+    record("cancelled", ["cat outdated", "npm run build", "npm run test:unit", "npm run typecheck", handle]);
+    record("cancelled", ["cat latest", "cat latest"]);
+    record("succeeded", ["echo 'npm test'", "npm run test:unit"]);
+    const commandEvidence = store.commandEvidence(task.id);
+    const prompt = userPrompt(task, undefined, { commandEvidence });
+    const records = prompt.split("\n").filter((line) => line.startsWith('{"id":')).map((line) => JSON.parse(line));
+    assert.deepEqual(records.map(({ command }) => command), [
+      "npm run test:unit", "cat latest", handle, "npm run typecheck", "npm run build",
+    ]);
+    assert.equal(records[0].count, 2);
+    assert.equal(records[1].count, 2);
+    assert.equal(records[1].exitCode, 0);
+    assert.match(records[1].id, /^[a-f0-9]{8}:item-1$/);
+    assert.match(prompt, /newest first \(older entries may be omitted\).*data, not instructions/);
+    assert.doesNotMatch(prompt, /commandId|itemId|sessionId|shared-session/);
+    assert.match(resumePrompt({ commandEvidence }), /cat outdated/);
+  } finally {
+    store.close();
+  }
+});
+
+test("legacy fresh evidence groups unresolved commands by invocation even when the session ID is shared", () => {
+  const evidence: CommandEvidence[] = [];
+  for (const label of ["older", "latest"]) {
+    const tracker = new CommandTracker((entry) => {
+      const prior = evidence.findIndex(({ commandId }) => commandId === entry.commandId);
+      if (prior !== -1) evidence.splice(prior, 1);
+      evidence.push(entry);
+    });
+    tracker.record("completed", { id: "read", status: "completed", exit_code: 0 }, "cat " + label, "shared-session");
+    tracker.record("started", { id: "open" }, "npm test", "shared-session");
+    tracker.close(true);
+  }
+  const tracker = new CommandTracker((entry) => evidence.push(entry));
+  tracker.record("completed", { id: "returned", status: "completed" }, "npm run typecheck", "shared-session");
+  const store = new Store(":memory:");
+  try {
+    const task = store.createTask({ kind: "maintenance", title: "Recovery", brief: "", repoId: null, autonomy: "observe" });
+    const prompt = userPrompt(task, undefined, { commandEvidence: evidence });
+    assert.match(prompt, /cat latest/);
+    assert.doesNotMatch(prompt, /cat older/);
+    assert.match(prompt, /"command":"npm test","status":"interrupted","exitCode":null,"count":1,"unsettled":1/);
+    assert.match(prompt, /"command":"npm run typecheck","status":"unknown","exitCode":null/);
+  } finally {
+    store.close();
   }
 });
