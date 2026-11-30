@@ -37,7 +37,7 @@ export function waivePreApprovedVisualReview(store: Store, id: string, candidate
  * of the run either counts or doesn't. Returns the new status, or null if the
  * task was cancelled meanwhile.
  */
-export function finishWork(store: Store, id: string, outcome: "needs_review" | "done"): TaskStatus | null {
+export function finishWork(store: Store, id: string, outcome: "needs_review" | "done", checksFailed: string[] = []): TaskStatus | null {
   return store.db.transaction(() => {
     const task = store.getTask(id);
     if (!task || task.status === "cancelled") return null;
@@ -45,6 +45,12 @@ export function finishWork(store: Store, id: string, outcome: "needs_review" | "
     const completionHold = completionReviewReason(task);
     if (completionHold) {
       store.setStatus(id, "needs_review", `Implementation requires operator review: ${completionHold}`, { completionHold });
+      return "needs_review" as const;
+    }
+    if (checksFailed.length) {
+      // Held, not failed: the candidate stands, and the operator decides knowing which checks it didn't pass.
+      const held = `Review checks didn't pass: ${checksFailed.join("; ")}. Ready for your review`;
+      store.setStatus(id, "needs_review", task.preApprovedAt ? `Pre-approved, but ${held[0]!.toLowerCase()}${held.slice(1)}` : held, { checksFailed });
       return "needs_review" as const;
     }
     // Completion alone doesn't satisfy separately requested acceptance criteria.

@@ -4,7 +4,7 @@ import { installDependencies } from "@crane/worktree-deps";
 import type { Store } from "@crane/storage";
 import { retainScreenshots } from "@crane/storage";
 import { runAgent, type AgentRunnerDeps } from "./agent-runner.js";
-import { runChecks } from "./checks.js";
+import { ChecksFailed, runChecks } from "./checks.js";
 import { driverFor, type DriverRegistry } from "./driver-selection.js";
 import { elapsed } from "./elapsed.js";
 import { comparisonBase, createWorktree, finalizeWorktree, PreparationHold, requireCommits } from "./git.js";
@@ -14,7 +14,7 @@ import { RemoteDriver, type RemoteDriverOptions } from "./remote/driver.js";
 import { minutes } from "./run-limits.js";
 import { isLaneMember } from "./runner-lane.js";
 import { candidateVisualReview } from "./visual-review.js";
-import { checkWhitespace } from "./whitespace-check.js";
+import { checkWhitespace, failedCheckSummary } from "./whitespace-check.js";
 
 export type CrewMember = { id: string; name: string };
 
@@ -72,9 +72,9 @@ export async function runWork(deps: WorkRunDeps, run: WorkRun) {
   }
   const resumed = await resumeCheckpoint(deps, run, workspace);
   const candidate = resumed ?? await finalizeCandidate(deps, run, workspace, await runWorkAgent(deps, run, workspace));
-  await runReviewChecks(deps, run, workspace, candidate);
+  const failedChecks = await runReviewChecks(deps, run, workspace, candidate);
   recordFindings(deps, run, candidate.report);
-  fileOutcome(deps, run, candidate.report);
+  fileOutcome(deps, run, candidate.report, failedChecks);
 }
 
 /** Hold if a prerequisite's commit is missing, and otherwise get the task's worktree and dependencies ready. */
@@ -210,12 +210,16 @@ async function finalizeCandidate({ store }: WorkRunDeps, { task, emit }: WorkRun
   return { report, checkpoint, resumed: false };
 }
 
-/** Run the repo's checks on the candidate, reusing earlier passes only when nothing they depend on changed. */
-async function runReviewChecks({ store }: WorkRunDeps, { task, signal, emit }: WorkRun, { repo, cwd }: Workspace, { report, checkpoint, resumed }: Candidate) {
+/**
+ * Run the repo's checks on the candidate, reusing earlier passes only when
+ * nothing they depend on changed. Returns the results that didn't pass.
+ */
+async function runReviewChecks({ store }: WorkRunDeps, { task, signal, emit }: WorkRun, { repo, cwd }: Workspace,
+  { report, checkpoint, resumed }: Candidate): Promise<ValidationRun[]> {
   // A null checkpoint means investigate-only, which never gets checks.
   if (!checkpoint || completionReviewReason({ autonomy: task.autonomy, report })) {
     if (resumed) emit("note", "Its agent had finished, so this task is going to review without resuming it");
-    return;
+    return [];
   }
   const current = await reviewInputs(cwd, store.repoChecks(repo.id));
   const changed = changedInputs(checkpoint, current);
@@ -235,9 +239,21 @@ async function runReviewChecks({ store }: WorkRunDeps, { task, signal, emit }: W
     emit("note", `Review check ${check.status}: ${check.command ?? "configuration"}`, { validation: check });
   };
   const options = { signal, alreadyPassed: new Set(reusable) };
-  // Crane's own, first: it takes a moment, and a failure fails the candidate like any review check.
-  await checkWhitespace(cwd, await comparisonBase(repo), "review", record, options);
-  await runChecks(cwd, current.checks, "review", record, options);
+  // Crane's own, first: it takes a moment. A failure still runs the rest, so the operator sees everything at once.
+  const whitespace = await checkVerdict(checkWhitespace(cwd, await comparisonBase(repo), "review", record, options));
+  const configured = await checkVerdict(runChecks(cwd, current.checks, "review", record, options));
+  return [...whitespace, ...configured];
+}
+
+/** The results that didn't pass, when checks gave a verdict. Anything else, such as an abort, still throws. */
+async function checkVerdict(checks: Promise<unknown>): Promise<ValidationRun[]> {
+  try {
+    await checks;
+    return [];
+  } catch (err) {
+    if (err instanceof ChecksFailed) return err.failures;
+    throw err;
+  }
 }
 
 /** Add the report's findings to the feed, leaving out any an earlier run already added. */
@@ -248,8 +264,12 @@ function recordFindings({ store }: WorkRunDeps, { task, emit }: WorkRun, report:
   }
 }
 
-/** Record the report and send the task on: back to the operator, or to the merge queue if pre-approved. */
-function fileOutcome({ store, log }: WorkRunDeps, { agent, task }: WorkRun, report: Report) {
+/**
+ * Record the report and send the task on: back to the operator, or to the
+ * merge queue if pre-approved. Review checks that didn't pass always hold it
+ * for the operator, named, so an approval is a knowing one.
+ */
+function fileOutcome({ store, log }: WorkRunDeps, { agent, task }: WorkRun, report: Report, failedChecks: ValidationRun[] = []) {
   // No cost here: every run, including earlier interrupted ones, already added its own via the runs ledger.
   store.updateTask(task.id, { report });
 
@@ -258,9 +278,10 @@ function fileOutcome({ store, log }: WorkRunDeps, { agent, task }: WorkRun, repo
   const needsOperator =
     task.autonomy === "propose" ||
     (task.autonomy === "observe" && report.findings.length > 0) ||
+    failedChecks.length > 0 ||
     unmetAcceptance(store.getTask(task.id)!).length > 0;
-  // A pre-approved task skips review and goes to the merge queue. Its checks passed above.
-  const next = store.finishWork(task.id, needsOperator ? "needs_review" : "done");
+  // A pre-approved task skips review and goes to the merge queue only when its checks passed above.
+  const next = store.finishWork(task.id, needsOperator ? "needs_review" : "done", failedChecks.map(failedCheckSummary));
   if (!next) return;
   if (!isLaneMember(agent.id)) store.bumpAgentCompleted(agent.id);
   log(`${agent.name} finished ${task.id}${next === "merging" ? ", pre-approved, so it's queued to merge" : ""}`);

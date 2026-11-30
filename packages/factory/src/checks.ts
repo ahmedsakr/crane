@@ -139,5 +139,14 @@ export async function runChecks(cwd: string, commands: string[], phase: Validati
     record(result);
     results.push(result);
   }
-  if (results.some(r => r.status !== "passed")) throw new Error(`Repository checks did not pass (${results.filter(r => r.status !== "passed").map(r => r.status).join(", ")})`);
+  const failures = results.filter(r => r.status !== "passed");
+  if (failures.length) throw new ChecksFailed(`Repository checks did not pass (${failures.map(r => r.status).join(", ")})`, failures);
+}
+
+/** Checks ran and gave the candidate something other than a pass: `failures` are their recorded results. */
+export class ChecksFailed extends Error {
+  constructor(message: string, readonly failures: ValidationRun[]) {
+    super(message);
+    this.name = "ChecksFailed";
+  }
 }

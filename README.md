@@ -48,7 +48,7 @@ Crane never merges into your default branch or pushes without operator approval.
 
 Choose **Approve only** (`crane approve <id> --no-merge`) to keep the branch and merge it yourself.
 
-To skip the wait, **Pre-approve** a task from its page while it's queued or running (`crane pre-approve <id> [--message <note>]`). When its run finishes and the repository checks pass, it goes straight to the merge queue instead of to review, and merges exactly as above, provided its completion and acceptance gates pass. Pre-approval also waives visual review for the task, including UI conflict resolutions; Crane records the waiver against the candidate automatically. This applies to existing pre-approved tasks too. A failed run or check still fails the task, a merge that can't land still comes back to you, and a task with no branch waits for review. **Undo pre-approval** (`crane pre-approve <id> --undo`) works until the run hands the task over and withdraws the visual waiver authorization too. Investigate-only tasks can't be pre-approved, and **Run again** doesn't carry a pre-approval over to the new task.
+To skip the wait, **Pre-approve** a task from its page while it's queued or running (`crane pre-approve <id> [--message <note>]`). When its run finishes and the repository checks pass, it goes straight to the merge queue instead of to review, and merges exactly as above, provided its completion and acceptance gates pass. Pre-approval also waives visual review for the task, including UI conflict resolutions; Crane records the waiver against the candidate automatically. This applies to existing pre-approved tasks too. A failed run still fails the task, a review check that doesn't pass holds it for your review with the check named, a merge that can't land still comes back to you, and a task with no branch waits for review. **Undo pre-approval** (`crane pre-approve <id> --undo`) works until the run hands the task over and withdraws the visual waiver authorization too. Investigate-only tasks can't be pre-approved, and **Run again** doesn't carry a pre-approval over to the new task.
 
 Implementation reports include `completion: { "status": "completed", "reason": "What was delivered", "evidence": "Specific implementation evidence" }`. Other outcomes are `blocked`, `incomplete`, and `already_satisfied`; already-satisfied work must cite existing delivery evidence. These outcomes, missing or malformed completion classifications (including legacy reports), and branches with no Git contribution wait for operator review before review checks or automatic merge, even with empty findings and acceptance lists. Crane records the completion hold separately in the status event and preserves the report's reason and evidence. Agent-supplied `hasContribution` claims are ignored; Crane computes this from Git. To accept evidenced existing work or reduced scope, review the report and explicitly **Approve only** or **Approve and merge**; pre-approval alone never accepts it. Investigate-only work keeps its existing review behavior.
 
@@ -534,7 +534,9 @@ Task reports retain factory-owned evidence for every check: phase, command,
 commit SHA, exit code, logs, and duration. The task view exposes this evidence.
 Nonzero exits are **failed**; execution errors, cancellation, timeouts, and
 output limits are **blocked**; missing commands are **unconfigured**. All stop
-the gate. Each command has a ten-minute limit and a 16 MiB captured-output
+the gate. A review check that doesn't pass holds the task for your review, with
+each such check named, so you can send it back or approve it knowingly; it never
+goes to the merge queue on its own, even when pre-approved. Each command has a ten-minute limit and a 16 MiB captured-output
 limit. Checks must leave the commit and tracked files unchanged.
 
 ## Goal planning
