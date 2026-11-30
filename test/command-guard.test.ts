@@ -268,7 +268,7 @@ test("guard: literal Git commit messages retain their data provenance", () => {
   const message = "Fix command guard\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>";
   const recorded = `git add packages/agent-policy/src/guard-shell.ts && git commit -q -m "${message}" && git log --oneline -1`;
   const commands = [recorded];
-  for (const option of ["-m ", "-am ", "--message ", "--message=", "-m", "-am"]) {
+  for (const option of ["-m ", "-am ", "-qm ", "-qam ", "-sm ", "-vm ", "--message ", "--message=", "-m", "-am", "-qm"]) {
     for (const quote of ["'", '"']) commands.push(`git commit ${option}${quote}${message}${quote}`);
   }
   commands.push("git commit -m 'Describe sh -c, sudo true, git push, and > /etc/file' -m 'Second paragraph <a@b>'");
@@ -285,7 +285,9 @@ test("guard: commit messages cannot hide executable shell content or real redire
   const commands = [
     'git commit -m "$(touch /etc/file)"', 'git commit -m "`touch /etc/file`"',
     'git commit --message="$(touch /etc/file)"', 'git commit -m "safe"$(touch /etc/file)',
+    'git commit -qm "$(touch /etc/file)"', 'git commit -qm"$(touch /etc/file)"',
     "git commit -m 'safe' > /etc/file", "git commit -m 'safe' 2>/etc/file",
+    "git commit -qam 'safe' > /etc/file",
     "git commit -m 'safe' && touch /etc/file", "git commit -m 'safe'; sudo true",
     "sh -c 'git commit -m \"$(touch /etc/file)\"'", "node -e 'exec(\"touch /etc/file\")'",
     "git commit -m \"safe\"'$(touch /etc/file)'", // Ambiguous concatenation stays conservative.

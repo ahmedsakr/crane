@@ -30,11 +30,11 @@ function messageRanges(raw: string, words: ShellToken[]): ShellToken[] {
     const token = words[i]!;
     if (token.operator) break;
     const option = token.value;
-    if (["-m", "-am", "--message"].includes(option)) {
+    if (option === "--message" || /^-[aqsv]*m$/.test(option)) {
       const value = words[++i];
       if (!value) break;
       if (literalQuoted(raw.slice(value.start, value.end))) ranges.push(value);
-    } else if (option.startsWith("--message=") || /^-[am]*m./.test(option)) {
+    } else if (option.startsWith("--message=") || /^-[aqsv]*m./.test(option)) {
       const offset = option.startsWith("--message=") ? 10 : option.indexOf("m") + 1;
       const start = token.start + offset;
       if (literalQuoted(raw.slice(start, token.end))) ranges.push({ ...token, start });
