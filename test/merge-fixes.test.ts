@@ -87,6 +87,47 @@ test("merge fixes: an agent's commits on top of the merge are folded into it", a
   assert.equal(sh(wt, "show", "-s", "--format=%P", result.head).split(" ").length, 2);
 });
 
+test("merge fixes: a repeated review failure on the task tip goes back without a fixer", async (ctx) => {
+  const { origin, wt, req, runs, before } = setup(ctx);
+  commitFile(wt, "feature.txt", "uses: v0\n", "break the check on the task branch");
+  const tip = sh(wt, "rev-parse", "HEAD");
+  req.task.report = {
+    summary: "", findings: [], changedFiles: [],
+    validation: [{ phase: "review", commit: tip, command: CHECK, status: "failed", exitCode: 1, logs: "", durationMs: 0 }],
+  };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await assert.rejects(landTask({ ...req, fixChecks: async () => assert.fail("fixer was called") }), (error) => {
+      assert.ok(error instanceof MergeError);
+      assert.match(error.message, /also failed in review on task branch commit/);
+      assert.ok(error.message.includes(CHECK));
+      return true;
+    });
+  }
+  assert.deepEqual(runs.map(({ phase, status }) => [phase, status]), [["merge", "failed"], ["merge", "failed"]]);
+  assert.equal(sh(origin, "rev-parse", "main"), before);
+  assert.equal(sh(wt, "rev-parse", req.task.branch!), tip);
+});
+
+test("merge fixes: only the latest review result for the same command and task tip can suppress fixing", async (ctx) => {
+  const { origin, wt, req } = setup(ctx);
+  const tip = sh(wt, "rev-parse", "HEAD");
+  const review: ValidationRun = { phase: "review", commit: tip, command: CHECK, status: "failed", exitCode: 1, logs: "", durationMs: 0 };
+  req.task.report = {
+    summary: "", findings: [], changedFiles: [],
+    validation: [
+      review,
+      { ...review, status: "passed", exitCode: 0 },
+      { ...review, commit: sh(wt, "rev-parse", "HEAD^") },
+      { ...review, command: "some other check" },
+      { ...review, phase: "merge" },
+    ],
+  };
+  const result = await landTask({ ...req, fixChecks: async ({ cwd }) => {
+    writeFileSync(join(cwd, "feature.txt"), "uses: v2\n");
+  } });
+  assert.equal(sh(origin, "rev-parse", "main"), result.head);
+});
+
 test("merge fixes: a fix that changes nothing, or still fails, goes back with nothing pushed", async (ctx) => {
   for (const edit of [null, "uses: v3\n"]) {
     const { origin, wt, req, runs, notes, before } = setup(ctx);
