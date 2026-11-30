@@ -45,6 +45,7 @@ export class CommandTracker {
       commandId, itemId, sessionId,
       ...(previous && !command ? { command: previous.command, truncated: previous.truncated } : safeCommand(command)),
       status, exitCode: phase === "started" ? null : exitCode,
+      ...(phase === "completed" && status === "unknown" ? { returned: true } : {}),
     };
     if (phase === "started") this.pending.set(commandId, evidence);
     else this.pending.delete(commandId);

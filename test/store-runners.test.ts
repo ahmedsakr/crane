@@ -112,6 +112,20 @@ test("runners: the crew never claims routed work, and a container claims only it
   } finally { store.close(); }
 });
 
+test("runners: command evidence reflects the container job outcome", () => {
+  const { store, runner, task } = setup();
+  try {
+    const target = task("Container command evidence", runner.id);
+    const job = store.runners.createJob({ taskId: target.id, runnerId: runner.id, kind: "work", payload: {}, at: AT });
+    store.addEvent(target.id, "tool", "Ran ls", {
+      runnerJob: job.id, command: { commandId: "invocation:1", command: "ls", status: "completed", exitCode: 0 },
+    });
+    assert.deepEqual(store.commandEvidence(target.id)[0]?.run, { id: "job:" + job.id, succeeded: false });
+    assert.ok(store.runners.finishJob(job.id, "returned", { outcome: "succeeded" }, later(1)));
+    assert.deepEqual(store.commandEvidence(target.id)[0]?.run, { id: "job:" + job.id, succeeded: true });
+  } finally { store.close(); }
+});
+
 test("runners: a container's claims keep due times, prerequisites and queue order", () => {
   const { store, runner, task } = setup();
   try {

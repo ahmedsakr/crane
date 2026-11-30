@@ -129,6 +129,8 @@ export async function runAgent(
   try {
     const result = await runWithRetry(deps, driver, {
       ...ctx,
+      emit: (type, message, data) => ctx.emit(type, message,
+        type === "tool" && data?.command ? { ...data, agentRunId: runId } : data),
       onUsage,
       allowedTools: tools?.allowed ?? [],
       commandAccess: tools?.commands ?? "listed",

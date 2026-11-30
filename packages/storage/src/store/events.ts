@@ -40,7 +40,12 @@ export function priorRefusals(store: Store, taskId: string): TaskEvent[] {
 /** Latest lifecycle event per command, bounded for the next agent's prompt. */
 export function commandEvidence(store: Store, taskId: string): CommandEvidence[] {
   const rows = store.db.prepare(`
-    SELECT e.data FROM events e
+    SELECT e.data,
+      CASE WHEN j.id IS NOT NULL THEN 'job:' || j.id WHEN r.id IS NOT NULL THEN 'run:' || r.id END AS run_key,
+      CASE WHEN j.id IS NOT NULL THEN json_extract(j.result, '$.outcome') ELSE r.outcome END AS run_outcome
+    FROM events e
+      LEFT JOIN runs r ON r.task_id = e.task_id AND r.id = json_extract(e.data, '$.agentRunId')
+      LEFT JOIN runner_jobs j ON j.task_id = e.task_id AND j.id = json_extract(e.data, '$.runnerJob')
     WHERE e.task_id = ? AND e.type = 'tool' AND json_extract(e.data, '$.command.commandId') IS NOT NULL
       AND NOT EXISTS (
         SELECT 1 FROM events later WHERE later.task_id = e.task_id AND later.id > e.id
@@ -48,7 +53,13 @@ export function commandEvidence(store: Store, taskId: string): CommandEvidence[]
       )
     ORDER BY e.id DESC LIMIT 40
   `).all(taskId) as Row[];
-  return rows.reverse().map((r) => (JSON.parse(r.data as string) as { command: CommandEvidence }).command);
+  return rows.reverse().map((r) => {
+    const { command } = JSON.parse(r.data as string) as { command: CommandEvidence };
+    return {
+      ...command,
+      run: typeof r.run_key === "string" ? { id: r.run_key, succeeded: r.run_outcome === "succeeded" } : undefined,
+    };
+  });
 }
 
 /** A lost stream is not proof that its command failed (or even stopped). */
@@ -63,9 +74,11 @@ export function closeUnresolvedCommands(store: Store, taskId?: string) {
       )
   `).all(taskId ?? null, taskId ?? null) as Row[];
   for (const r of rows) {
-    const command = (JSON.parse(r.data as string) as { command: CommandEvidence }).command;
+    const { command, agentRunId, runnerJob } = JSON.parse(r.data as string) as {
+      command: CommandEvidence; agentRunId?: number; runnerJob?: string;
+    };
     store.addEvent(r.task_id as string, "tool", "Command outcome unknown after the agent stream stopped", {
-      tool: "shell", command: { ...command, status: "unknown", exitCode: null },
+      tool: "shell", agentRunId, runnerJob, command: { ...command, status: "unknown", exitCode: null },
     });
   }
 }

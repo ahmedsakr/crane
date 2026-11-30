@@ -20,6 +20,10 @@ export interface CommandEvidence {
   truncated: boolean;
   status: "running" | "completed" | "failed" | "interrupted" | "unknown";
   exitCode: number | null;
+  /** A tool result arrived without a confirmed exit code. */
+  returned?: true;
+  /** Linked by storage from Crane's own run or container job records. */
+  run?: { id: string; succeeded: boolean };
 }
 
 export interface TaskEvent {
