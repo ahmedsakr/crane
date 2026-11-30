@@ -52,6 +52,7 @@
         "{workspaceRoot}/test/code-shape.test.ts",
         "{workspaceRoot}/test/contracts.test.ts",
         "{workspaceRoot}/test/dashboard.test.ts",
+        "{workspaceRoot}/test/docs-links.test.ts",
         "{workspaceRoot}/test/nx-graph.test.ts",
         "{workspaceRoot}/test/screenshot-fixture.test.ts",
         "{workspaceRoot}/test/tasks-process.test.ts",

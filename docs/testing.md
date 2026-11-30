@@ -228,12 +228,13 @@ change command permissions or authorize retrying a refused command.
 Log text and shell-echoed `exit=0` do not establish authoritative process metadata.
 If the command tool provides no exit status, report the process outcome as unknown.
 
-Run `git diff --check` as a separate command from informational Git commands
-such as `git status`, `git diff --stat`, or diff inspection, and retain its own
-exit status. Do not combine them as `git diff --check; git status`: the recorded
-exit status belongs to the final command and cannot establish that whitespace
-validation passed. This is an evidence requirement, not evidence that any
-whitespace error occurred.
+Crane runs its own whitespace check, `git diff --check <base>..HEAD`
+(`packages/factory/src/whitespace-check.ts`), on every review and merge
+candidate and records it like a configured check, so agents don't need to.
+If you run it yourself, run it as a separate command from informational Git
+commands such as `git status` and retain its own exit status: in
+`git diff --check; git status` the recorded status belongs to the final
+command.
 
 Finish all relevant edits before starting builds, typechecks, or tests, and do
 not edit their inputs while they run. Workspace packages export compiled
@@ -284,8 +285,10 @@ This is a conservative starting selection, not an exhaustive list of runnable
 files. For other task-relevant tests, inspect their setup and dependencies
 before selecting a direct-file diagnostic. A direct invocation avoids the
 per-file subprocess wrapper used by `node --test`; it does not remove child
-processes or socket operations inside the tests themselves. Do not use a
-wildcard to run every test file directly.
+processes or socket operations inside the tests themselves. Codex's
+no-network filter refuses `listen` and some local socket calls used for piped
+child stdio, so known incompatible checks need no further failed attempt to
+establish this. Do not use a wildcard to run every test file directly.
 
 ## Shared test helpers
 
