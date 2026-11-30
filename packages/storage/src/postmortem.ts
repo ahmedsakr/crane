@@ -3,17 +3,16 @@ import type { Task, TaskEvent, ValidationRun } from "@crane/contracts";
 
 /** node:test summary counts, from the TAP (`# pass 106`) or spec (`ℹ pass 106`) reporter. */
 const CHECK_SUMMARY_LINE = /^\s*(?:#|ℹ)\s*(?:tests|suites|pass|fail|cancelled|skipped|todo)\s+\d+\s*$/;
-/** How much of a failed or blocked check's log the post-mortem sees; the end holds the failure. */
+/** How much of a failed or blocked check's log a summary keeps. */
 const FAILED_LOG_TAIL = 3000;
 const EVENT_FIELD_LIMIT = 320;
 const GROUP_ID_LIMIT = 8000;
 
 /**
- * A passing check's full log is noise to a post-mortem and can crowd out the
- * agent's own activity, so keep only its summary counts. Failed and blocked
- * checks keep the tail of their log. Storage and the UI keep the full logs.
+ * Keep summary counts for passing checks and the log tail for failed or
+ * blocked checks. The stored validation run retains its full log.
  */
-function trimValidationRun(run: ValidationRun): ValidationRun {
+export function trimValidationRun(run: ValidationRun): ValidationRun {
   if (run.status === "passed") {
     return { ...run, logs: run.logs.split("\n").filter((line) => CHECK_SUMMARY_LINE.test(line)).join("\n") };
   }

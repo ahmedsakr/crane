@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { Store } from "@crane/storage";
 import { toRule } from "@crane/factory/actions";
 import { runCli } from "../src/cli/program.js";
-import { ruleLabel } from "@crane/contracts";
+import { ruleLabel, type ValidationRun } from "@crane/contracts";
 
 /**
  * In-process smoke tests for the CLI. Each runs a real `crane` command against
@@ -182,6 +182,39 @@ test("cli: show filters event types and IDs before tailing, in both output modes
       assert.equal(text.out.includes(event.message), expected.includes(event), `${flags.join(" ")} ${event.message}`);
     }
   }
+});
+
+test("cli: filtered show --json keeps validation logs small", async (t) => {
+  const { store, task } = setup();
+  t.after(() => store.close());
+  const { id } = task("failed");
+  const error = store.addEvent(id, "error", "Check failed");
+  const noise = "verbose test output\n".repeat(16_000);
+  const counts = "# tests 106\nℹ pass 106\n# fail 0";
+  const failure = "\nError: assertion failed";
+  const validation: ValidationRun[] = [
+    { phase: "review", commit: "a".repeat(40), command: "npm test", status: "passed", exitCode: 0, logs: noise + counts, durationMs: 1 },
+    { phase: "merge", commit: "b".repeat(40), command: "npm test", status: "failed", exitCode: 1, logs: noise + failure, durationMs: 2 },
+  ];
+  store.updateTask(id, { report: { summary: "Checked", findings: [], changedFiles: [], validation } });
+
+  const expected = [
+    { ...validation[0], logs: counts },
+    { ...validation[1], logs: `[${noise.length + failure.length - 3000} earlier characters omitted]\n${(noise + failure).slice(-3000)}` },
+  ];
+  const cases = [["--type", "error"], ["--since", "0"], ["--tail", "0"], ["--compact"]];
+  for (const flags of cases) {
+    const result = await crane(store, "show", id, "--json", ...flags);
+    assert.equal(result.code, 0, result.err);
+    assert.ok(Buffer.byteLength(result.out) < 10_000, flags.join(" "));
+    const record = JSON.parse(result.out);
+    assert.deepEqual(record.task.report.validation, expected, flags.join(" "));
+    if (flags[0] === "--type") assert.deepEqual(record.events, [error]);
+  }
+
+  const full = await crane(store, "show", id, "--json");
+  assert.equal(full.code, 0, full.err);
+  assert.deepEqual(JSON.parse(full.out).task.report.validation, validation);
 });
 
 test("cli: show --compact emits one bounded line per event in text and JSON", async (t) => {

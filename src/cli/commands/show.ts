@@ -22,7 +22,7 @@ import {
 } from "@crane/contracts";
 import type { Command } from "commander";
 import pc from "picocolors";
-import { screenshotPath } from "@crane/storage";
+import { screenshotPath, trimValidationRun } from "@crane/storage";
 import type { Store } from "@crane/storage";
 import type { CliContext } from "../context.js";
 import * as ui from "../ui.js";
@@ -44,7 +44,7 @@ export function registerShow(program: Command, ctx: CliContext): void {
     .description("Show a task: what it found and what it needs from you")
     .argument("<id>")
     .option("-e, --events", "show the full activity log")
-    .option("--json", "print the task, its runs, blocked commands and every event as JSON")
+    .option("--json", "print task details and events as JSON, with shorter check logs when filtered")
     .option("--type <types>", "show comma-separated event types, such as blocked,error", eventTypes)
     .option("--tail <n>", "show the last n matching events", (value) => eventNumber(value, "--tail"))
     .option("--since <eventId>", "show events after this ID", (value) => eventNumber(value, "--since"))
@@ -75,8 +75,12 @@ function selectEvents(events: TaskEvent[], { type, since, tail }: ShowOptions): 
 function showTaskJson({ store }: CliContext, id: string, opts: ShowOptions): void {
   const task = store.getTask(id) ?? ui.fail(`No task ${id}`);
   const blocked = store.blockedTools({ taskId: task.id, ...(task.repoId ? { repoId: task.repoId } : {}) });
+  const filtered = opts.compact || opts.type || opts.since !== undefined || opts.tail !== undefined;
+  const report = task.report;
   const details = {
-    task,
+    task: filtered && report?.validation
+      ? { ...task, report: { ...report, validation: report.validation.map(trimValidationRun) } }
+      : task,
     goal: store.goalForTask(task.id),
     prerequisites: store.prerequisiteStates(task),
     runs: store.listRuns(task.id),

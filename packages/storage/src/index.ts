@@ -6,4 +6,5 @@ export type { FinishedJobState, NewRunner, NewRunnerJob, RunnerJobRecord, Runner
 export type { PendingWork } from "./store/claims.js";
 export type { NewRun } from "./store/runs.js";
 export { screenshotPath, readScreenshot, retainScreenshots } from "./screenshots.js";
+export { trimValidationRun } from "./postmortem.js";
 export { StorageMaintenance } from "./retention.js";
