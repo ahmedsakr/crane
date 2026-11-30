@@ -289,6 +289,8 @@ Agents investigating earlier tasks, post-mortems especially, can read Crane's ow
 
 Both `show` modes accept `--type <types>` for a comma-separated list of event types, `--since <eventId>` to start after an event ID, and `--tail <n>` for the last `n` matching events in chronological order. Add `--compact` for one line per event with its ID, type, shortened message and selected short data fields, such as the tool, command, exit code or refusal reason. In JSON mode, compact events remain objects in the `events` array. The filters apply to activity events. The task details, runs and blocked-command summary still provide context.
 
+With any of those four options, `show --json` keeps only test summary counts in passing check logs and up to the last 3,000 characters of failed or blocked check logs. Use `show <id> --json` without those options to read the full stored logs.
+
 For example, `node <path> show <id> --events --type blocked,error --tail 10 --compact` shows the ten most recent blocked or error events in compact form.
 
 Paths that would need shell quoting get neither, since Claude Code matches rules against the command text. The guard still classifies these calls as usual: `tasks` and `show` are read-only, and every other CLI command is an `operator-actions` refusal. In auto mode the classifier's environment notes that these two commands are investigation; whether auto mode suspends the narrow rules as it does `Bash(node:*)` hasn't been measured. Codex has no equivalent: its sandbox can't open the database outside the worktree.

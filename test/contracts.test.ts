@@ -28,7 +28,7 @@ MODEL_SUGGESTIONS POSTMORTEM_WHEN_LABEL RUN_KIND_LABEL RUN_PURPOSE_LABEL SHIPPED
 acceptanceFor actorLabel choosableDrivers completionReviewReason crewScheduleLabel describeClient diffFiles driverLabel
 errorMessage eventActor followUpFor goalProgress goalTaskPhase goalWaves inviteLinkPath isCommandAccess isDriverName isEventActor isLookout
 isReasonedRefusal isMaintenanceRole isScheduled isTunable lastMergeOutcome lookoutsLabel nextCrewFire normalizeUsername parseDiff
-prerequisiteMet ruleLabel runCostLabel runTokens settingsLabel splitRows unmetAcceptance
+prerequisiteMet ruleLabel runCostLabel runTokens settingsLabel splitRows trimValidationRun unmetAcceptance
 validateCrewSchedule validateGoalPlan visualReviewPending visualReviewWaivedByPreApproval
 RUNNER_EVENT_TYPES RUNNER_JOB_KINDS RUNNER_JOB_STATES RUNNER_LIMITS isRunnerOnline runnerLabel`.split(/\s+/).sort();
   const file = join(root, "packages/contracts/src/index.ts");
