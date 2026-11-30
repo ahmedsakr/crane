@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AgentRunError, type RunContext } from "@crane/agent-protocol";
+import type { RunUsage } from "@crane/contracts";
 import type { AgentStream } from "../packages/agent-drivers/src/agent-process.js";
 import { SessionNotResumed } from "../packages/agent-drivers/src/agent-process.js";
 import { ClaudeStream } from "../packages/agent-drivers/src/claude-stream.js";
@@ -20,14 +21,14 @@ interface Recorded {
 function harness(overrides: Partial<Pick<RunContext, "effort" | "maxTurns">> = {}) {
   const events: Recorded[] = [];
   const sessions: string[] = [];
-  const usage: { costUsd: number; inputTokens: number; turns: number }[] = [];
+  const usage: RunUsage[] = [];
   const controller = new AbortController();
   const ctx = {
     cwd: CWD,
     signal: controller.signal,
     emit: (type: string, message: string, data?: Record<string, unknown>) => void events.push({ type, message, data }),
     onSession: (id: string) => void sessions.push(id),
-    onUsage: (u: { costUsd: number; inputTokens: number; turns: number }) => void usage.push(u),
+    onUsage: (u: RunUsage) => void usage.push(u),
     ...overrides,
   };
   return { ctx, events, sessions, usage, controller, messages: () => events.map((e) => e.message) };
@@ -55,14 +56,69 @@ function toolResult(id: string, content: string, extra: Record<string, unknown> 
   return { type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content, ...extra }] } };
 }
 
+function claudeMessage(id: string, outputTokens: number, parent: string | null = null) {
+  return {
+    type: "assistant", parent_tool_use_id: parent,
+    message: {
+      id, model: parent ? "child-model" : "main-model", content: [],
+      usage: { input_tokens: 10, output_tokens: outputTokens, cache_read_input_tokens: 100, cache_creation_input_tokens: 20 },
+    },
+  };
+}
+
 test("claude stream: a recorded run gives its session, usage and report", () => {
   const h = harness({ effort: "high" });
   const stream = new ClaudeStream(h.ctx, TOOLS);
   replay(stream, CLAUDE_FRESH_RUN);
   assert.deepEqual(h.sessions, ["fresh-session"]);
   assert.deepEqual(h.events, [{ type: "note", message: "Agent session started on fake, high effort", data: { sessionId: "fresh-session" } }]);
-  assert.equal(h.usage[0]!.costUsd, 0.25);
   assert.equal(stream.finish(CLEAN_EXIT).report.summary, "All good");
+  assert.equal(h.usage[0]!.costUsd, 0.25);
+});
+
+test("claude stream: cancellation reports observed usage once per message", () => {
+  const h = harness();
+  const stream = new ClaudeStream(h.ctx, TOOLS);
+  replay(stream, [claudeMessage("a", 1), claudeMessage("b", 3, "tool-1"), claudeMessage("a", 8), claudeMessage("c", 4)]);
+  h.controller.abort();
+  assert.match((finishError(stream, { code: null, stderr: "" }) as Error).message, /Cancelled by operator/);
+  assert.deepEqual(h.usage, [{
+    costUsd: 0, costStatus: "unknown", inputTokens: 30, outputTokens: 15,
+    cacheReadTokens: 300, cacheWriteTokens: 60, turns: 2, model: "main-model",
+  }]);
+});
+
+test("claude stream: the latest cumulative result takes precedence over message snapshots", () => {
+  const h = harness();
+  const stream = new ClaudeStream(h.ctx, TOOLS);
+  replay(stream, [
+    claudeMessage("a", 1),
+    { type: "result", total_cost_usd: 0.25, usage: { input_tokens: 20 } },
+    claudeMessage("b", 3),
+    { type: "result", total_cost_usd: 0.5, usage: { input_tokens: 40 } },
+  ]);
+  stream.finish(CLEAN_EXIT);
+  assert.equal(h.usage.length, 1);
+  assert.equal(h.usage[0]!.inputTokens, 40);
+  assert.equal(h.usage[0]!.costUsd, 0.5);
+});
+
+test("claude stream: interruption after a result preserves its cost and later token usage", () => {
+  const h = harness();
+  const stream = new ClaudeStream(h.ctx, TOOLS);
+  replay(stream, [
+    claudeMessage("a", 1),
+    { type: "result", total_cost_usd: 0.25, usage: { input_tokens: 20 } },
+    claudeMessage("a", 2),
+    claudeMessage("b", 3),
+  ]);
+  h.controller.abort();
+  stream.onProcessError();
+  finishError(stream);
+  assert.equal(h.usage.length, 1);
+  assert.equal(h.usage[0]!.inputTokens, 30);
+  assert.equal(h.usage[0]!.costUsd, 0.25);
+  assert.equal(h.usage[0]!.costStatus, "unknown");
 });
 
 test("claude stream: text stops at the report, and tools are described", () => {
@@ -146,8 +202,8 @@ test("claude stream: running out of turns is a limit, not a transient failure, a
   const h = harness({ maxTurns: 7 });
   const stream = new ClaudeStream(h.ctx, TOOLS);
   replay(stream, [...CLAUDE_FRESH_RUN.slice(0, 1), { type: "result", subtype: "error_max_turns", total_cost_usd: 1, session_id: "later" }]);
-  assert.equal(h.usage.length, 1, "reported before the run is judged");
   const err = finishError(stream) as AgentRunError;
+  assert.equal(h.usage.length, 1, "reported before the run fails");
   assert.ok(err instanceof AgentRunError);
   assert.match(err.message, /^Stopped after 7 turns/);
   assert.equal(err.opts.limit, "turns");
@@ -196,6 +252,7 @@ test("claude stream: a cancelled run closes open commands as interrupted", () =>
   assert.equal(err.message, "Cancelled by operator");
   assert.equal(err.sessionId, "old");
   assert.equal(h.events.at(-1)!.message, "Command interrupted npm test");
+  assert.deepEqual(h.usage, []);
 });
 
 test("claude stream: a process error closes open commands, and they aren't closed twice", () => {

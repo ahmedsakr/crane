@@ -1,4 +1,4 @@
-import { AgentRunError, isTransientFailure, parseReport, type RunContext, type RunResult } from "@crane/agent-protocol";
+import { AgentRunError, addRunUsage, isTransientFailure, parseReport, type RunContext, type RunResult } from "@crane/agent-protocol";
 import { classifyToolCall, overlapsDenied, suggestRules, type GuardContext } from "@crane/agent-policy";
 import type { BlockedCall, CommandEvidence, RunUsage } from "@crane/contracts";
 import { cancelledRun, SessionNotResumed, stderrExcerpt, type AgentExit, type AgentStream } from "./agent-process.js";
@@ -80,23 +80,36 @@ function describeTool(name: string, input: Record<string, unknown>): string {
   }
 }
 
+const usageNumber = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+
+function messageTokens(usage?: Record<string, unknown>) {
+  return {
+    inputTokens: usageNumber(usage?.input_tokens),
+    outputTokens: usageNumber(usage?.output_tokens),
+    cacheReadTokens: usageNumber(usage?.cache_read_input_tokens),
+    cacheWriteTokens: usageNumber(usage?.cache_creation_input_tokens),
+  };
+}
+
 /**
  * What a run used, from the `result` message that ends Claude Code's stream.
  * `modelUsage` breaks it down per model (it includes any subagents), so prefer
  * it; older versions only send the main loop's `usage`.
  */
 export function usageFromResult(msg: Record<string, any>, initModel: string | null = null): RunUsage {
-  const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
   const perModel = Object.entries((msg.modelUsage ?? {}) as Record<string, Record<string, unknown>>);
-  const sum = (key: string) => perModel.reduce((s, [, u]) => s + n(u[key]), 0);
-  const top = perModel.sort(([, a], [, b]) => n(b.costUSD) - n(a.costUSD))[0]?.[0];
+  const sum = (key: string) => perModel.reduce((s, [, u]) => s + usageNumber(u[key]), 0);
+  const top = perModel.sort(([, a], [, b]) => usageNumber(b.costUSD) - usageNumber(a.costUSD))[0]?.[0];
+  const tokens = perModel.length ? {
+    inputTokens: sum("inputTokens"),
+    outputTokens: sum("outputTokens"),
+    cacheReadTokens: sum("cacheReadInputTokens"),
+    cacheWriteTokens: sum("cacheCreationInputTokens"),
+  } : messageTokens(msg.usage);
   return {
-    costUsd: n(msg.total_cost_usd),
-    inputTokens: perModel.length ? sum("inputTokens") : n(msg.usage?.input_tokens),
-    outputTokens: perModel.length ? sum("outputTokens") : n(msg.usage?.output_tokens),
-    cacheReadTokens: perModel.length ? sum("cacheReadInputTokens") : n(msg.usage?.cache_read_input_tokens),
-    cacheWriteTokens: perModel.length ? sum("cacheCreationInputTokens") : n(msg.usage?.cache_creation_input_tokens),
-    turns: n(msg.num_turns),
+    ...tokens,
+    costUsd: usageNumber(msg.total_cost_usd),
+    turns: usageNumber(msg.num_turns),
     model: top ?? initModel,
   };
 }
@@ -115,6 +128,10 @@ export class ClaudeStream implements AgentStream {
   private errored: string | null = null;
   private outOfTurns = false;
   private started = false;
+  private messageUsage = new Map<string, RunUsage>();
+  private resultUsage: RunUsage | null = null;
+  private summarizedMessages = 0;
+  private usageReported = false;
   /** Tool calls by id, so a refusal can be reported with what was asked for. */
   private calls = new Map<string, { name: string; input: Record<string, unknown> }>();
   private commandOutcomes = new Map<string, CommandEvidence>();
@@ -148,10 +165,12 @@ export class ClaudeStream implements AgentStream {
   }
 
   onProcessError() {
+    this.reportUsage();
     this.commands.close(this.ctx.signal.aborted);
   }
 
   finish({ code, stderr }: AgentExit): RunResult {
+    this.reportUsage();
     this.commands.close(this.ctx.signal.aborted);
     if (this.ctx.signal.aborted) throw cancelledRun(this.sessionId);
     const detail = stderrExcerpt(stderr);
@@ -166,6 +185,15 @@ export class ClaudeStream implements AgentStream {
       if (records.length) report.summary += `\n\n${checkResultsSummary(records, worktreeFingerprint(this.ctx.cwd))}`;
     }
     return { report };
+  }
+
+  private reportUsage() {
+    if (this.usageReported) return;
+    this.usageReported = true;
+    // Result totals are cumulative within one process. Only add messages seen since the latest result.
+    const pending = [...this.messageUsage.values()].slice(this.summarizedMessages);
+    const usage = pending.reduce(addRunUsage, this.resultUsage);
+    if (usage) this.ctx.onUsage?.(usage);
   }
 
   private failure(message: string): AgentRunError {
@@ -207,6 +235,7 @@ export class ClaudeStream implements AgentStream {
   }
 
   private onAssistant(msg: Record<string, any>) {
+    this.recordMessageUsage(msg);
     for (const block of msg.message?.content ?? []) {
       if (block.type === "text" && block.text?.trim()) {
         this.lastText = block.text;
@@ -215,6 +244,22 @@ export class ClaudeStream implements AgentStream {
         this.onToolUse(block);
       }
     }
+  }
+
+  private recordMessageUsage(msg: Record<string, any>) {
+    const message = msg.message;
+    if (typeof message?.id !== "string" || !message.id || message.model === "<synthetic>") return;
+    const tokens = messageTokens(message.usage);
+    if (!Object.values(tokens).some((count) => count > 0)) return;
+    const mainThread = msg.parent_tool_use_id == null;
+    // Claude can emit several content blocks for the same message with repeated usage snapshots.
+    this.messageUsage.set(message.id, {
+      ...tokens,
+      turns: mainThread ? 1 : 0,
+      model: mainThread ? message.model ?? this.model : null,
+      costUsd: 0,
+      costStatus: "unknown",
+    });
   }
 
   private onToolUse(block: Record<string, any>) {
@@ -270,8 +315,8 @@ export class ClaudeStream implements AgentStream {
   }
 
   private onResult(msg: Record<string, any>) {
-    // Reported before we decide whether the run succeeded: a failed run still cost this.
-    this.ctx.onUsage?.(usageFromResult(msg, this.model));
+    this.resultUsage = usageFromResult(msg, this.model);
+    this.summarizedMessages = this.messageUsage.size;
     if (typeof msg.session_id === "string") this.sessionId = msg.session_id;
     this.finalText = typeof msg.result === "string" ? msg.result : this.lastText;
     const denials: Record<string, any>[] = Array.isArray(msg.permission_denials) ? msg.permission_denials : [];
