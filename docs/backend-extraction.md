@@ -208,7 +208,7 @@ must hold after every extraction:
    backend staleness; compiled execution compares source and package inputs
    against the build loaded at bootstrap.
 6. **Actor.** `serve` and `start` stay outside the host actor context; signed-in
-   requests still run inside `withActor` (see [Shape](../CLAUDE.md)).
+   requests still run inside `withActor` (see [the architecture](architecture.md#operator-actions-cli-and-http-api)).
 7. **Packaging and restart.** Each new package joins the root `dependencies`,
    `bundledDependencies`, `workspaces` and `tsconfig.packages.json`, so the
    tarball still needs no separate release. `crane start` keeps rebuilding with

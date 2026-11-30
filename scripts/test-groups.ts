@@ -120,8 +120,8 @@ export const TEST_GROUPS: readonly TestGroup[] = [
   },
   {
     id: "architecture", kind: "architecture", projects: [], repositoryWide: true,
-    // Filesystem scans include source shape, boundaries, manifests and project discovery.
-    suites: suites("boundaries", "code-shape", "contracts", "nx-graph", "test-ownership", "worktree-deps"),
+    // Filesystem scans include source shape, boundaries, manifests, project discovery and doc links.
+    suites: suites("boundaries", "code-shape", "contracts", "docs-links", "nx-graph", "test-ownership", "worktree-deps"),
   },
   {
     id: "build", kind: "build", projects: [], repositoryWide: true,

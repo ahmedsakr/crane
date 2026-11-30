@@ -7,6 +7,7 @@
     "../../code-shape.test.ts",
     "../../contracts.test.ts",
     "../../dashboard.test.ts",
+    "../../docs-links.test.ts",
     "../../nx-graph.test.ts",
     "../../screenshot-fixture.test.ts",
     "../../tasks-process.test.ts",
