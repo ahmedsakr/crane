@@ -227,6 +227,34 @@ test("cli: default show still displays the last six non-tool events and the full
   assert.match((await crane(store, "show", id, "--events")).out, /Trace tool call/);
 });
 
+test("cli: show previews failing checks and includes raw logs on request", async (t) => {
+  const { store, task } = setup();
+  t.after(() => store.close());
+  const { id } = task("needs_review");
+  const failure = "not ok 2 - saves state\n  ---\n  error: expected true\n  ...";
+  const logs = `ok 1 - noisy passing test\n${failure}\nok 3 - also passes\n`;
+  const run = { phase: "review", status: "failed", command: "npm test", commit: "abc", exitCode: 1, durationMs: 10, logs } as const;
+  store.updateTask(id, { report: { summary: "Saves state", findings: [], changedFiles: [], validation: [run] } });
+  store.addEvent(id, "note", "Review check failed: npm test", { validation: run });
+
+  const human = await crane(store, "show", id);
+  assert.equal(human.code, 0, human.err);
+  assert.match(human.out, /Review check failed · npm test/);
+  assert.match(human.out, /not ok 2 - saves state/);
+  assert.doesNotMatch(human.out, /noisy passing test/);
+  assert.match(human.out, /--check-logs for full logs/);
+  assert.match((await crane(store, "show", id, "--check-logs")).out, /noisy passing test/);
+
+  const filtered = JSON.parse((await crane(store, "show", id, "--json", "--type", "error")).out);
+  assert.deepEqual(filtered.events, []);
+  assert.equal(filtered.task.report.validation[0].logs, failure);
+  const json = JSON.parse((await crane(store, "show", id, "--json")).out);
+  assert.deepEqual(json.events.at(-1).data.validation, { ...run, logs: failure });
+  const full = JSON.parse((await crane(store, "show", id, "--json", "--check-logs")).out);
+  assert.deepEqual(full.task.report.validation, [run]);
+  assert.deepEqual(full.events.at(-1).data.validation, run);
+});
+
 test("cli: show rejects malformed filters", async (t) => {
   const { store, task } = setup();
   t.after(() => store.close());

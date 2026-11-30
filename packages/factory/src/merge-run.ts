@@ -106,9 +106,15 @@ function conflictResolver(deps: MergeRunDeps, run: MergeRun, repo: Repo) {
     const report = await runMergeAgent(deps, run, repo, cwd, { kind: "fix_checks", base, commit, failures });
     // A fix that changed nothing doesn't land, so it can't need a visual decision.
     const files = await filesChangedSince(cwd, commit);
-    return files.length ? finish(cwd, report, files) : { visualReviewRequired: changedUi };
+    if (files.length) return finish(cwd, report, files);
+    return { visualReviewRequired: changedUi, reason: fixerReason(report) };
   };
   return { run: resolve, fix, changedUi: () => changedUi };
+}
+
+function fixerReason(report: Report): string {
+  const reason = (report.completion?.reason.trim() || report.summary).trim().split(/\r?\n/, 1)[0] ?? "";
+  return reason.length > 300 ? `${reason.slice(0, 299)}…` : reason;
 }
 
 /** A resolver or check-fix run. A task routed to a container gets it there too, through `driverFor`. */

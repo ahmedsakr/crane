@@ -1,4 +1,4 @@
-import type { ValidationRun } from "@crane/contracts";
+import { failureExcerpt, type ValidationRun } from "@crane/contracts";
 import type { FailedCheck } from "@crane/agent-protocol";
 import { resolutionRef, saveResolution } from "./merge-conflicts.js";
 import { g, identity, isAncestor, revParse, succeeds } from "./merge-git.js";
@@ -10,11 +10,6 @@ import { MergeError, type MergeBase, type MergeRequest } from "./merge-request.j
  * fits the task's change. An agent edits files in Crane's worktree; Crane's code
  * does every git step around it, and every check runs again on the result.
  */
-
-/** About what one screen of a failing test run holds, per check. */
-const EXCERPT_CHARS = 24_000;
-/** The most lines kept from one failing test's details. */
-const FAILURE_LINES = 60;
 
 /** The merge commit whose checks failed. */
 export interface FailedMerge {
@@ -48,7 +43,10 @@ export async function fixFailedChecks(req: MergeRequest, merge: FailedMerge, fai
   await returnToMerge(cwd, commit);
   await g(cwd, ["add", "-A"]);
   const files = (await g(cwd, ["diff", "--cached", "--name-only", "-z"])).split("\0").filter(Boolean);
-  if (!files.length) throw new MergeError(`Merge checks failed (${commands.join(", ")}), and the agent asked to fix them changed nothing`);
+  if (!files.length) {
+    const changedNothing = `Merge checks failed (${commands.join(", ")}), and the agent asked to fix them changed nothing`;
+    throw new MergeError(review?.reason ? `${changedNothing}. Reason from the fixer: ${review.reason}` : changedNothing);
+  }
   await g(cwd, [...await identity(cwd), "commit", "--amend", "--no-edit", "--quiet"]);
   const head = await g(cwd, ["rev-parse", "HEAD"]);
   if (!(await isAncestor(cwd, branchSha, head)) || !(await isAncestor(cwd, base.sha, head))) {
@@ -101,30 +99,4 @@ export async function filesChangedSince(cwd: string, commit: string): Promise<st
   const changed = (await g(cwd, ["diff", "--name-only", "-z", commit])).split("\0");
   const added = (await g(cwd, ["ls-files", "--others", "--exclude-standard", "-z"])).split("\0");
   return [...new Set([...changed, ...added].filter(Boolean))];
-}
-
-/**
- * The part of a failed check's log worth an agent's attention. A long test run
- * puts its failures in the middle, so failing TAP tests come first, then as
- * much of the end, where the verdict is, as fits.
- */
-export function failureExcerpt(logs: string, limit = EXCERPT_CHARS): string {
-  if (logs.length <= limit) return logs;
-  const failing = tapFailures(logs).slice(0, Math.floor(limit / 2));
-  const tail = logs.slice(-(limit - failing.length));
-  const parts = [`[${logs.length - tail.length} characters of output omitted; run the check to see all of it]`];
-  if (failing) parts.push(`Failing tests:\n${failing}`, "End of the output:");
-  return [...parts, tail].join("\n\n");
-}
-
-/** Each `not ok` line of TAP output with the details under it. */
-function tapFailures(logs: string): string {
-  const lines = logs.split("\n");
-  const blocks: string[] = [];
-  lines.forEach((line, i) => {
-    if (!/^\s*not ok\b/.test(line)) return;
-    const end = lines.findIndex((next, j) => j > i && /^\s*(ok|not ok)\b|^\s*# Subtest:/.test(next));
-    blocks.push(lines.slice(i, Math.min(end === -1 ? lines.length : end, i + FAILURE_LINES)).join("\n"));
-  });
-  return blocks.join("\n");
 }

@@ -6,6 +6,8 @@ export class MergeError extends Error {}
 
 export interface ResolutionReview { visualReviewRequired: boolean }
 
+interface FixReview extends ResolutionReview { reason?: string }
+
 export interface MergeRequest {
   /** Factory gate after candidate construction, then again after checks before any push or default-branch update. */
   verifyVisualReview?: (commit: string, tree: string, branchCommit: string, changedFiles: string[]) => Promise<void>;
@@ -30,7 +32,7 @@ export interface MergeRequest {
    * it into the merge commit and runs every check again. Unset hands the
    * failure straight back to the operator.
    */
-  fixChecks?: (ctx: { cwd: string; base: string; commit: string; failures: FailedCheck[] }) => Promise<void | ResolutionReview>;
+  fixChecks?: (ctx: { cwd: string; base: string; commit: string; failures: FailedCheck[] }) => Promise<void | FixReview>;
   /** How many times to start over when the remote moves under us. */
   maxAttempts?: number;
   /** The wait before each retry of a temporary fetch failure. Tries = waits + 1. */

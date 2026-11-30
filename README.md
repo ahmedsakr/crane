@@ -267,7 +267,7 @@ Crane stores no agent credentials for container tasks: your Claude Code and Code
 | `crane do "…"` | Give the factory an instruction. It shows what it understood before starting. |
 | `crane tasks` | Open tasks (`--all` for everything, `--json` for full records including each task's branch and worktree) |
 | `crane queue [<id> --before <other-id> \| --last]` | List pickup order, or move a queued task (`--json` for records in queue order) |
-| `crane show <id>` | Summary, findings, changed files, and recent activity |
+| `crane show <id>` | Summary, check failure previews, findings, changed files, and recent activity. Add `--check-logs` for full stored check logs, including with `--json`. |
 | `crane watch [id]` | Follow a task, or the whole factory, live |
 | `crane approve <id>` / `crane decline <id>` | Decide on work that's waiting for you. Approving merges and pushes it (`--no-merge` to approve only). |
 | `crane pre-approve <id>` | Approve a queued or running task ahead of time, so it merges once its checks pass (`--undo` to take it back) |
