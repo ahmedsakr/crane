@@ -204,11 +204,12 @@ export class ClaudeStream implements AgentStream {
     });
   }
 
-  private onCommand(command: CommandEvidence) {
+  private onCommand(command: CommandEvidence, result?: ReturnType<typeof claudeToolResult>) {
     this.commandOutcomes.set(command.commandId, command);
     const label = command.status === "running" ? "Ran" : `Command ${command.status}`;
-    this.ctx.emit("tool", commandMessage(label, command), {
-      tool: "Bash", toolUseId: command.itemId, sessionId: command.sessionId, command,
+    const message = command.returned && result ? "Bash returned a result" : commandMessage(label, command);
+    this.ctx.emit("tool", message, {
+      tool: "Bash", toolUseId: command.itemId, sessionId: command.sessionId, command, ...(result ? { result } : {}),
     });
   }
 
@@ -288,12 +289,15 @@ export class ClaudeStream implements AgentStream {
     const text = typeof block.content === "string" ? block.content : JSON.stringify(block.content ?? "");
     const call = this.calls.get(block.tool_use_id);
     const result = claudeToolResult(block, metadata);
-    this.ctx.emit("tool", `${call?.name ?? "Tool"} returned${result.isError ? " an error" : " a result"}`, {
-      tool: call?.name ?? null, toolUseId: block.tool_use_id, sessionId: this.sessionId, result,
-    });
     if (call?.name === "Bash") {
-      this.commands.record("completed", { id: block.tool_use_id, exit_code: result.exitCode, status: completedStatus(result) }, "", this.sessionId);
+      this.commands.record("completed", {
+        id: block.tool_use_id, exit_code: result.exitCode, status: completedStatus(result),
+      }, "", this.sessionId, (command) => this.onCommand(command, result));
       this.guard.onBashResult(block.tool_use_id);
+    } else {
+      this.ctx.emit("tool", `${call?.name ?? "Tool"} returned${result.isError ? " an error" : " a result"}`, {
+        tool: call?.name ?? null, toolUseId: block.tool_use_id, sessionId: this.sessionId, result,
+      });
     }
     if (block.is_error && call && result.content.text.includes(GUARD_DENY_PREFIX)) {
       this.guardBlocked(block.tool_use_id, call, result.content.text);

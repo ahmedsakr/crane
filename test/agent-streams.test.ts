@@ -146,21 +146,32 @@ test("claude stream: a command's outcome is recorded, and one with no exit code 
     toolResult("b1", "ok", { is_error: false }),
     { type: "result", subtype: "success", result: "Finished." },
   ]);
-  assert.deepEqual(h.messages(), ["Ran npm test", "Bash returned a result", "Command unknown npm test"]);
+  assert.deepEqual(h.messages(), ["Ran npm test", "Bash returned a result"]);
+  const started = h.events[0]!.data!.command;
+  const returned = h.events[1]!.data!;
+  assert.deepEqual(returned.command, { ...started, status: "unknown", returned: true });
+  assert.equal(returned.result.exitCode, null);
+  assert.equal(returned.result.content.text, "ok");
   const { summary } = stream.finish(CLEAN_EXIT).report;
   assert.match(summary, /^Finished\.\n\nClaude command validation evidence: 1 Bash command\(s\)/);
+  assert.equal(h.events.length, 2, "a returned call is already closed");
 });
 
 test("claude stream: a command's status comes from what its result says", () => {
   for (const [extra, metadata, status] of [
     [{ is_error: true }, { exit_code: 2 }, "failed"],
+    [{ is_error: true }, {}, "failed"],
     [{ is_error: false }, { exit_code: 0 }, "completed"],
     [{ is_error: false }, { interrupted: true }, "interrupted"],
   ] as const) {
     const h = harness();
     const stream = new ClaudeStream(h.ctx, TOOLS);
     replay(stream, [bash("b1", "npm test"), { ...toolResult("b1", "x", extra), tool_use_result: metadata }]);
-    assert.equal(h.events.at(-1)!.data!.command.status, status);
+    assert.equal(h.events.length, 2);
+    const returned = h.events[1]!.data!;
+    assert.equal(returned.command.status, status);
+    assert.equal(returned.command.exitCode, "exit_code" in metadata ? metadata.exit_code : null);
+    assert.equal(returned.result.content.text, "x");
   }
 });
 
@@ -261,6 +272,7 @@ test("claude stream: a process error closes open commands, and they aren't close
   replay(stream, [bash("b1", "npm test")]);
   stream.onProcessError();
   assert.equal(h.events.at(-1)!.message, "Command unknown npm test");
+  assert.equal(h.events.at(-1)!.data!.command.returned, undefined);
   const emitted = h.events.length;
   stream.finish(CLEAN_EXIT);
   assert.equal(h.events.length, emitted);

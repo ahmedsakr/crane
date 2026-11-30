@@ -35,7 +35,10 @@ export class CommandTracker {
 
   constructor(private emit: (evidence: CommandEvidence) => void) {}
 
-  record(phase: "started" | "completed", item: Record<string, unknown>, command: string, sessionId: string | null) {
+  record(
+    phase: "started" | "completed", item: Record<string, unknown>, command: string, sessionId: string | null,
+    onRecord = this.emit,
+  ) {
     const itemId = typeof item.id === "string" ? item.id : null;
     const commandId = `${this.invocation}:${itemId ?? randomUUID()}`;
     const previous = this.pending.get(commandId);
@@ -49,7 +52,7 @@ export class CommandTracker {
     };
     if (phase === "started") this.pending.set(commandId, evidence);
     else this.pending.delete(commandId);
-    this.emit(evidence);
+    onRecord(evidence);
   }
 
   close(interrupted: boolean) {

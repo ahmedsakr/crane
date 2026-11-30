@@ -566,7 +566,9 @@ verdict. It does not identify which files caused exhaustion, scan other tasks,
 delete files, or expand agent permissions.
 
 Claude tool events retain Bash commands up to 8192 characters in `data.command`
-and correlate calls and results with `data.toolUseId`. Result events keep textual
+and correlate calls and results with `data.toolUseId`. A Bash result event also
+records the final command evidence in `data.command`. Calls whose results never
+arrive get a close event when the stream ends. Result events keep textual
 content up to 8192 characters, stdout and stderr up to 4096 each, and available
 error, exit-code, and interruption metadata in `data.result`. Each text field
 has an explicit `truncated` flag. Credential redaction runs before truncation;
