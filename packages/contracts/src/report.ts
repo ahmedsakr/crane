@@ -74,6 +74,19 @@ export interface ValidationRun {
   durationMs: number;
 }
 
+/** node:test summary counts from the TAP (`# pass 106`) or spec (`ℹ pass 106`) reporter. */
+const CHECK_SUMMARY_LINE = /^\s*(?:#|ℹ)\s*(?:tests|suites|pass|fail|cancelled|skipped|todo)\s+\d+\s*$/;
+const FAILED_LOG_TAIL = 3000;
+
+/** Summarize passing logs and keep the tail of failed or blocked logs for display. */
+export function trimValidationRun(run: ValidationRun): ValidationRun {
+  if (run.status === "passed") {
+    return { ...run, logs: run.logs.split("\n").filter((line) => CHECK_SUMMARY_LINE.test(line)).join("\n") };
+  }
+  if (run.logs.length <= FAILED_LOG_TAIL) return run;
+  return { ...run, logs: `[${run.logs.length - FAILED_LOG_TAIL} earlier characters omitted]\n${run.logs.slice(-FAILED_LOG_TAIL)}` };
+}
+
 /**
  * Where a task's review stands once its report is final, so a restart resumes
  * validation rather than the agent. Written only by the factory, never from agent output.

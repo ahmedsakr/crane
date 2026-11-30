@@ -100,6 +100,7 @@ export {
 export {
   acceptanceCheckRun,
   acceptanceFor,
+  trimValidationRun,
   unmetAcceptance,
   visualReviewPending,
   visualReviewWaivedByPreApproval,
