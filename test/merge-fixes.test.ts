@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import type { Repo, Task, ValidationRun } from "@crane/contracts";
+import { failureExcerpt, type Repo, type Task, type ValidationRun } from "@crane/contracts";
 import type { FixChecksJob } from "@crane/agent-protocol";
 import { systemPrompt, userPrompt } from "../packages/agent-drivers/src/prompts.js";
 import { landTask, MergeError, type MergeRequest } from "../packages/factory/src/merge.js";
-import { failureExcerpt, fixableFailures } from "../packages/factory/src/merge-fixes.js";
+import { fixableFailures } from "../packages/factory/src/merge-fixes.js";
 import { temporaryRoot } from "./support/fixtures.js";
 import { sh } from "./support/git.js";
 
@@ -94,7 +94,8 @@ test("merge fixes: a fix that changes nothing, or still fails, goes back with no
     await assert.rejects(landTask({ ...req, fixChecks: async ({ cwd }) => {
       asked++;
       if (edit) writeFileSync(join(cwd, "feature.txt"), edit);
-    } }), edit ? /checks did not pass/ : (err) => err instanceof MergeError && /changed nothing/.test(err.message));
+      return { visualReviewRequired: false, reason: "Already failing on the task branch" };
+    } }), edit ? /checks did not pass/ : (err) => err instanceof MergeError && /changed nothing.*Already failing on the task branch/.test(err.message));
     assert.equal(asked, 1, "one fix per candidate");
     // A fix that changed something gets Crane's whitespace check before the configured check fails again.
     assert.deepEqual(runs.map((r) => r.status), edit ? ["failed", "passed", "failed"] : ["failed"]);

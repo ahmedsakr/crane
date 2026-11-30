@@ -289,7 +289,7 @@ Agents investigating earlier tasks, post-mortems especially, can read Crane's ow
 
 Both `show` modes accept `--type <types>` for a comma-separated list of event types, `--since <eventId>` to start after an event ID, and `--tail <n>` for the last `n` matching events in chronological order. Add `--compact` for one line per event with its ID, type, shortened message and selected short data fields, such as the tool, command, exit code or refusal reason. In JSON mode, compact events remain objects in the `events` array. The filters apply to activity events. The task details, runs and blocked-command summary still provide context.
 
-With any of those four options, `show --json` keeps only test summary counts in passing check logs and up to the last 3,000 characters of failed or blocked check logs. Use `show <id> --json` without those options to read the full stored logs.
+`show --json` includes check log previews by default. With any of those four options, the task report shows test summary counts for passing checks and up to 3,000 characters of failing TAP diagnostics for failed checks. When there are no failing TAP diagnostics or the check is blocked, the report shows up to the last 3,000 characters of the log. Use `show <id> --json --check-logs` to read the full stored logs. `--compact` still limits each activity event to its key fields.
 
 For example, `node <path> show <id> --events --type blocked,error --tail 10 --compact` shows the ten most recent blocked or error events in compact form.
 

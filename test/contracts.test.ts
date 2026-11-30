@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseRule } from "@crane/contracts/rules";
-import { ruleLabel } from "@crane/contracts";
+import { checkLogPreview, ruleLabel } from "@crane/contracts";
 import { moduleRefs, packageImportViolations, parseSource, specifiers } from "./support/imports.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -25,10 +25,10 @@ RunnerJobKind RunnerJobState RunnerResult RunnerSiblingTask RunnerSummary`.split
   const values = `ACTIVE_STATUSES ALL_STATUSES AUTONOMY_LABEL COMMAND_ACCESS COMMAND_ACCESS_DETAIL COMMAND_ACCESS_LABEL DRIVER_LABEL DRIVER_NAMES EFFORT_LEVELS FINISHED_STATUSES
 GOAL_TASK_PHASES KIND_LABEL LOOKOUT LOOKOUTS MAINTENANCE_ROLE MAINTENANCE_ROLES MAX_NAME_LENGTH MIN_PASSWORD_LENGTH
 MODEL_SUGGESTIONS POSTMORTEM_WHEN_LABEL RUN_KIND_LABEL RUN_PURPOSE_LABEL SHIPPED_STATUSES STATUS_LABEL UNSHIPPED_STATUSES USERNAME_PATTERN acceptanceCheckRun
-acceptanceFor actorLabel choosableDrivers completionReviewReason crewScheduleLabel describeClient diffFiles driverLabel
-errorMessage eventActor followUpFor goalProgress goalTaskPhase goalWaves inviteLinkPath isCommandAccess isDriverName isEventActor isLookout
+acceptanceFor actorLabel checkLogPreview choosableDrivers completionReviewReason crewScheduleLabel describeClient diffFiles driverLabel
+errorMessage eventActor failureExcerpt followUpFor goalProgress goalTaskPhase goalWaves inviteLinkPath isCommandAccess isDriverName isEventActor isLookout
 isReasonedRefusal isMaintenanceRole isScheduled isTunable lastMergeOutcome lookoutsLabel nextCrewFire normalizeUsername parseDiff
-prerequisiteMet ruleLabel runCostLabel runTokens settingsLabel splitRows trimValidationRun unmetAcceptance
+prerequisiteMet ruleLabel runCostLabel runTokens settingsLabel splitRows tapFailures trimValidationRun unmetAcceptance
 validateCrewSchedule validateGoalPlan visualReviewPending visualReviewWaivedByPreApproval
 RUNNER_EVENT_TYPES RUNNER_JOB_KINDS RUNNER_JOB_STATES RUNNER_LIMITS isRunnerOnline runnerLabel`.split(/\s+/).sort();
   const file = join(root, "packages/contracts/src/index.ts");
@@ -44,6 +44,15 @@ RUNNER_EVENT_TYPES RUNNER_JOB_KINDS RUNNER_JOB_STATES RUNNER_LIMITS isRunnerOnli
   assert.deepEqual(names("type"), types);
   assert.deepEqual(names("value"), values);
   assert.deepEqual(Object.keys(await import("@crane/contracts")).sort(), values);
+});
+
+test("check log previews keep TAP failures and fall back to the end of other logs", () => {
+  const failing = "    not ok 2 - keeps its state\n      ---\n      error: expected true\n      ...";
+  const secondFailure = "not ok 3 - handles empty input";
+  const logs = `TAP version 13\n${failing}\nok 2 - passes\n${secondFailure}\n1..3\n# fail 2\n`;
+  assert.equal(checkLogPreview(logs), `${failing}\n${secondFailure}`);
+  assert.match(checkLogPreview(`omitted\n${"x".repeat(6000)}\nerror TS2322\n`), /^…\n[x]+\nerror TS2322$/);
+  assert.ok(checkLogPreview(`not ok 1 - ${"x".repeat(6000)}`).length <= 4000);
 });
 
 test("contract domain modules use erased imports between domains", () => {

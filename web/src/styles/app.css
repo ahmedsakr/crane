@@ -2082,6 +2082,10 @@ button.file-row:focus-visible {
   outline-offset: -1px;
 }
 .visual-capture pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.validation-run { overflow-wrap: anywhere; }
+.validation-run pre { white-space: pre-wrap; }
+.validation-full-log pre { max-height: 24rem; overflow: auto; }
 .visual-review-fields {
   display: grid;
   gap: 12px;

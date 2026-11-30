@@ -4,6 +4,7 @@ import {
   acceptanceCheckRun,
   acceptanceFor,
   actorLabel,
+  checkLogPreview,
   driverLabel,
   followUpFor,
   lastMergeOutcome,
@@ -11,6 +12,7 @@ import {
   runCostLabel,
   runTokens,
   settingsLabel,
+  tapFailures,
   trimValidationRun,
   visualReviewPending,
   visualReviewWaivedByPreApproval,
@@ -20,6 +22,7 @@ import {
   type PrerequisiteState,
   type Task,
   type TaskEvent,
+  type ValidationRun,
 } from "@crane/contracts";
 import type { Command } from "commander";
 import pc from "picocolors";
@@ -37,6 +40,7 @@ interface ShowOptions {
   tail?: number;
   since?: number;
   compact?: boolean;
+  checkLogs?: boolean;
 }
 
 export function registerShow(program: Command, ctx: CliContext): void {
@@ -45,11 +49,12 @@ export function registerShow(program: Command, ctx: CliContext): void {
     .description("Show a task: what it found and what it needs from you")
     .argument("<id>")
     .option("-e, --events", "show the full activity log")
-    .option("--json", "print task details and events as JSON, with shorter check logs when filtered")
+    .option("--json", "print task details and events as JSON with check log previews")
     .option("--type <types>", "show comma-separated event types, such as blocked,error", eventTypes)
     .option("--tail <n>", "show the last n matching events", (value) => eventNumber(value, "--tail"))
     .option("--since <eventId>", "show events after this ID", (value) => eventNumber(value, "--since"))
     .option("--compact", "show one line per event with its ID, type, message and key data")
+    .option("--check-logs", "include full stored check logs")
     .action((id: string, opts: ShowOptions) => (opts.json ? showTaskJson(ctx, id, opts) : showTask(ctx, id, opts)));
 }
 
@@ -76,12 +81,9 @@ function selectEvents(events: TaskEvent[], { type, since, tail }: ShowOptions): 
 function showTaskJson({ store }: CliContext, id: string, opts: ShowOptions): void {
   const task = store.getTask(id) ?? ui.fail(`No task ${id}`);
   const blocked = store.blockedTools({ taskId: task.id, ...(task.repoId ? { repoId: task.repoId } : {}) });
-  const filtered = opts.compact || opts.type || opts.since !== undefined || opts.tail !== undefined;
-  const report = task.report;
+  const filtered = Boolean(opts.compact || opts.type || opts.since !== undefined || opts.tail !== undefined);
   const details = {
-    task: filtered && report?.validation
-      ? { ...task, report: { ...report, validation: report.validation.map(trimValidationRun) } }
-      : task,
+    task: opts.checkLogs ? task : taskWithCheckPreviews(task, filtered),
     goal: store.goalForTask(task.id),
     prerequisites: store.prerequisiteStates(task),
     runs: store.listRuns(task.id),
@@ -90,7 +92,7 @@ function showTaskJson({ store }: CliContext, id: string, opts: ShowOptions): voi
   const { since, ...selection } = opts;
   const events = selectEvents(store.listEvents(task.id, since), selection);
   if (!opts.compact) {
-    console.log(JSON.stringify({ ...details, events }, null, 2));
+    console.log(JSON.stringify({ ...details, events: opts.checkLogs ? events : events.map(eventWithCheckPreview) }, null, 2));
     return;
   }
   // Keep the JSON envelope and put each compact event on its own line.
@@ -98,6 +100,29 @@ function showTaskJson({ store }: CliContext, id: string, opts: ShowOptions): voi
   const activity = rows.length ? `[\n${rows.join(",\n")}\n  ]` : "[]";
   const header = JSON.stringify(details, null, 2).slice(0, -2);
   console.log(`${header},\n  "events": ${activity}\n}`);
+}
+
+function taskWithCheckPreviews(task: Task, filtered: boolean): Task {
+  const report = task.report;
+  if (!report?.validation) return task;
+  const validation = report.validation.map(filtered ? filteredCheckPreview : (run) => ({ ...run, logs: checkPreview(run) }));
+  return { ...task, report: { ...report, validation } };
+}
+
+function filteredCheckPreview(run: ValidationRun): ValidationRun {
+  const failures = run.status === "failed" ? tapFailures(run.logs, 3000) : "";
+  return failures ? { ...run, logs: failures } : trimValidationRun(run);
+}
+
+function eventWithCheckPreview(event: TaskEvent): TaskEvent {
+  const validation = eventDataRecord(event.data?.validation);
+  if (typeof validation?.logs !== "string") return event;
+  const logs = checkPreview({ status: validation.status, logs: validation.logs });
+  return { ...event, data: { ...event.data, validation: { ...validation, logs } } };
+}
+
+function checkPreview({ status, logs }: { status: unknown; logs: string }): string {
+  return status === "passed" ? "" : checkLogPreview(logs);
 }
 
 function showTask({ store, actions }: CliContext, id: string, opts: ShowOptions): void {
@@ -119,14 +144,30 @@ function showTask({ store, actions }: CliContext, id: string, opts: ShowOptions)
     ...prerequisiteLines(task, store.prerequisiteStates(task), waiting.length > 0),
     ...acceptanceLines(task),
     ...acceptanceCheckLines(task),
+    ...mergeErrorLines(merge, main),
+    ...validationLines(task, opts.checkLogs ?? false),
     ...reportLines(store, task),
     ...(all ? runLines(runs) : []),
     ...blockedLines(blocked),
     ...activityLines(task.id, events, opts),
     "",
-    ...mergeErrorLines(merge, main),
     ...(next.length ? [ui.hint(...next) + "\n"] : []),
   ].join("\n"));
+}
+
+function validationLines(task: Task, full: boolean): string[] {
+  const runs = task.report?.validation ?? [];
+  if (!runs.length) return [];
+  const lines = [ui.section("Checks", runs.length)];
+  for (const run of runs) {
+    const phase = run.phase === "review" ? "Review" : "Merge";
+    const exit = run.exitCode === null ? "" : ` · exit ${run.exitCode}`;
+    lines.push(`  ${phase} check ${run.status} · ${run.command ?? "Configuration"}${ui.dim(` · ${run.commit}${exit}`)}`);
+    const logs = ui.formatCheckLog(full ? run.logs : checkPreview(run));
+    if (logs) lines.push(logs);
+  }
+  if (!full && runs.some((run) => run.logs)) lines.push(ui.dim(`  … crane show ${task.id} --check-logs for full logs`));
+  return lines;
 }
 
 /** The goal it belongs to, its title, and one line each of identity and status. */

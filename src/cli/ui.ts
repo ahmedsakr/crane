@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from "node:util";
 import pc from "picocolors";
 import type { Agent, AgentState, BlockedTool, Task, TaskEvent, TaskStatus } from "@crane/contracts";
 import { actorLabel, eventActor, isScheduled, KIND_LABEL, STATUS_LABEL } from "@crane/contracts";
@@ -63,6 +64,12 @@ export function taskLine(m: Pick<Task, "id" | "title" | "status" | "scheduledAt"
 
 export function section(title: string, count?: number): string {
   return `\n${bold(title)}${count !== undefined ? dim(`  ${count}`) : ""}`;
+}
+
+export function formatCheckLog(logs: string): string {
+  const text = stripVTControlCharacters(logs);
+  if (!text) return "";
+  return text.split("\n").map((line) => `    ${line}`).join("\n");
 }
 
 export function hint(...cmds: [string, string][]): string {
