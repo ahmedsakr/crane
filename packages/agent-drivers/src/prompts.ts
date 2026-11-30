@@ -2,7 +2,7 @@ import { LOOKOUT, STATUS_LABEL, type CommandAccess, type PrerequisiteState, type
 import { REPORT_FENCE, type AgentJob, type FixChecksJob, type ResolveConflictsJob, type RunContext, type SiblingTask } from "@crane/agent-protocol";
 import { priorRefusalsBrief } from "./refusal-prompts.js";
 import { craneCliBrief } from "./crane-cli.js";
-import { AUTONOMY_BRIEF, FILE_EDIT_BRIEF, KIND_BRIEF, SANDBOX_BRIEF, SANDBOXED_AUTONOMY_BRIEF, SCREENSHOT_BRIEF, VALIDATION_BRIEF, blockedBrief, checkHandleBrief } from "./prompt-briefs.js";
+import { AUTONOMY_BRIEF, FILE_EDIT_BRIEF, KIND_BRIEF, SANDBOX_BRIEF, SANDBOXED_AUTONOMY_BRIEF, blockedBrief, checkHandleBrief, screenshotBrief, validationBrief } from "./prompt-briefs.js";
 
 /**
  * The repo's configured checks, which Crane runs itself once the agent
@@ -33,14 +33,16 @@ export interface PromptOptions {
   craneCli?: string;
 }
 
-interface PromptBriefs { sandbox: string; checks: string; blocked: string }
+interface PromptBriefs { sandbox: string; checks: string; blocked: string; validation: string; screenshots: string }
 
 export function systemPrompt(task: Task, repo: Repo | null, job?: AgentJob, opts: PromptOptions = {}): string {
   const commits = opts.agentCommits ?? true;
   const sandbox = opts.sandboxed ? SANDBOX_BRIEF : "";
   const checks = [checksBrief(opts.checks, !!opts.sandboxed), checkHandleBrief(opts.checkHandle)].filter(Boolean).join("\n\n");
   const blocked = blockedBrief({ ...opts, inspect: task.autonomy === "observe" && !job });
-  const briefs = { sandbox, checks, blocked };
+  const validation = validationBrief(opts.checkHandle);
+  const screenshots = screenshotBrief(repo?.isFactory ?? false);
+  const briefs = { sandbox, checks, blocked, validation, screenshots };
   if (job?.kind === "resolve_conflicts") return conflictSystemPrompt(repo, job, commits, briefs);
   if (job?.kind === "fix_checks") return fixChecksSystemPrompt(repo, job, briefs);
   return [
@@ -51,11 +53,11 @@ export function systemPrompt(task: Task, repo: Repo | null, job?: AgentJob, opts
     "Narrate briefly as you go: one short sentence before each significant step, so the operator can follow along.",
     blocked,
     sandbox,
-    VALIDATION_BRIEF,
+    validation,
     checks,
     craneCliBrief(opts.craneCli),
     FILE_EDIT_BRIEF,
-    task.autonomy !== "observe" ? SCREENSHOT_BRIEF : "",
+    task.autonomy !== "observe" ? screenshots : "",
     reportInstructions(task),
   ]
     .filter(Boolean)
@@ -93,10 +95,10 @@ function conflictSystemPrompt(
     "Narrate briefly as you go: one short sentence before each significant step, so the operator can follow along.",
     briefs.blocked,
     briefs.sandbox,
-    job.phase === "edit" ? "Do not start validation in this editing phase." : VALIDATION_BRIEF,
+    job.phase === "edit" ? "Do not start validation in this editing phase." : briefs.validation,
     job.phase === "edit" ? "" : briefs.checks,
     FILE_EDIT_BRIEF,
-    job.phase === "edit" ? "Capture any required screenshots in the validation phase after its successful UI build." : SCREENSHOT_BRIEF,
+    job.phase === "edit" ? "Capture any required screenshots in the validation phase after its successful UI build." : briefs.screenshots,
     reportInstructions(),
   ]
     .filter(Boolean)
@@ -120,10 +122,10 @@ function fixChecksSystemPrompt(repo: Repo | null, job: FixChecksJob, briefs: Pro
     "Narrate briefly as you go: one short sentence before each significant step, so the operator can follow along.",
     briefs.blocked,
     briefs.sandbox,
-    VALIDATION_BRIEF,
+    briefs.validation,
     briefs.checks,
     FILE_EDIT_BRIEF,
-    SCREENSHOT_BRIEF,
+    briefs.screenshots,
     reportInstructions(),
   ]
     .filter(Boolean)
@@ -361,60 +363,57 @@ export function userPrompt(task: Task, job?: AgentJob, context: TaskContext = {}
 /**
  * What an agent is told when it picks its own session back up: after the
  * factory restarted, or after Crane retried it past a temporary API error.
+ * Only what may have changed since the session started. The standing
+ * instructions are already in the session: Claude Code gets the system prompt
+ * again on resume, and Codex's session holds its first message.
  */
-export function resumePrompt(context: TaskContext = {}, opts: PromptOptions = {}): string {
-  const siblingTasks = context.siblingTasks;
+export function resumePrompt(context: TaskContext = {}): string {
   return [
-    "You were stopped mid-step while working on this task, because Crane restarted or the API had a temporary error, and Crane has resumed this session. Your work so far is still in this directory.",
+    "You were stopped mid-step while working on this task, because Crane restarted or the API had a temporary error, and Crane has resumed this session. Your work so far is still in this directory, and your earlier instructions still apply, including that refusals are final.",
     "Pick up where you left off without redoing finished work. If you were in the middle of a command or an edit, check whether it finished (`git status`, `git diff`) before moving on. Only re-run a command if it was not denied and repeating it is safe.",
     "A restart stops the commands you had running, so an install you started may not have finished. In an isolated worktree, Crane prepares the dependencies again and waits for that to finish before resuming you; check the current state rather than assuming your install completed.",
     logsBrief(context),
     dependencyBrief(context),
     commandEvidenceBrief(context),
     priorRefusalsBrief(context.priorRefusals),
-    blockedBrief({ ...opts, inspect: context.task?.autonomy === "observe" && !context.job }),
-    VALIDATION_BRIEF,
-    checkHandleBrief(opts.checkHandle),
-    FILE_EDIT_BRIEF,
-    SCREENSHOT_BRIEF,
     visualDecisionBrief(context.task, context.job),
-    siblingTasksBrief(siblingTasks),
     `When you are finished, end your final message with the \`${REPORT_FENCE}\` block, as before.`,
   ].filter(Boolean).join("\n\n");
 }
 
+/** Report fields only a run that may change files fills in. */
+const CHANGE_REPORT_FIELDS = {
+  changedFiles: ["path/relative/to/repo"],
+  visualReview: {
+    required: true,
+    reason: "Changed views and missing inspection, or why no UI was changed if required is false",
+    captureInstructions: "Remaining capture steps, if any",
+  },
+  screenshots: [{ path: ".crane/screenshots/updated-view.png", caption: "Updated view at 1280 × 800" }],
+};
+
+/** `task` is omitted for merge jobs, which always edit files. */
 function reportInstructions(task?: Task): string {
   const acceptance = task?.acceptance.length
     ? { acceptance: [{ criterion: "The criterion's text, copied exactly", met: false, evidence: "What you ran or read, and what it showed" }] }
     : {};
+  const changes = task?.autonomy === "observe" ? {} : CHANGE_REPORT_FIELDS;
   return [
     `When you are finished, end your final message with a fenced code block tagged \`${REPORT_FENCE}\` containing JSON with this shape:`,
-    "Always classify completion: completed only when all requested implementation is delivered; blocked when a prerequisite prevents it; incomplete for unfinished scope; already_satisfied when existing work fulfills the request (include specific evidence). Preserve the blocking reason here independently of advisory findings. Blocked, incomplete, missing outcomes, and branches without a new Git contribution go to operator review before checks or automatic merge. Already-satisfied work requires explicit operator acceptance, even with evidence.",
+    "Always classify completion: completed only when all requested work is delivered; blocked when a prerequisite prevents it; incomplete for unfinished scope; already_satisfied when existing work fulfills the request, with specific evidence. Keep the blocking reason here even if a finding repeats it. Anything other than completed, and branches without a new Git contribution, go to operator review before checks or automatic merge.",
     "```" + REPORT_FENCE,
-    JSON.stringify(
-      {
-        summary: "Two or three sentences the operator can read in ten seconds.",
-        completion: { status: "completed | blocked | incomplete | already_satisfied", reason: "What was delivered or what remains blocked or unfinished", evidence: "Specific implementation or already-delivered evidence" },
-        findings: [
-          {
-            title: "Short, specific title",
-            detail: "What you found, why it matters, and what you recommend. Markdown is fine.",
-            impact: "low | medium | high",
-            effort: "small | medium | large",
-          },
-        ],
-        changedFiles: ["path/relative/to/repo"],
-        visualReview: {
-          required: true,
-          reason: "Changed views and missing inspection, or why no UI was changed if required is false",
-          captureInstructions: "If capture or inspection remains, list the exact commands, routes, interactions, and viewport sizes.",
-        },
-        screenshots: [{ path: ".crane/screenshots/updated-view.png", caption: "Updated view at 1280 × 800" }],
-        ...acceptance,
-      },
-      null,
-      2,
-    ),
+    JSON.stringify({
+      summary: "Two or three sentences the operator can read in ten seconds.",
+      completion: { status: "completed | blocked | incomplete | already_satisfied", reason: "What was delivered or what remains blocked or unfinished", evidence: "Specific implementation or already-delivered evidence" },
+      findings: [{
+        title: "Short, specific title",
+        detail: "What you found, why it matters, and what you recommend. Markdown is fine.",
+        impact: "low | medium | high",
+        effort: "small | medium | large",
+      }],
+      ...changes,
+      ...acceptance,
+    }),
     "```",
   ].join("\n\n");
 }

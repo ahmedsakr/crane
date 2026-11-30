@@ -13,8 +13,8 @@ import { resolveDefaultDriver } from "@crane/factory/runtime";
 import { ClaudeCodeDriver, CodexDriver, SimulatedDriver } from "@crane/agent-drivers";
 import { codexArgs, unwrapShell, usageFromTurn } from "../packages/agent-drivers/src/codex.js";
 import { cliAnswers } from "../packages/agent-drivers/src/cli.js";
-import { AgentRunError, type AgentDriver, type ResolveConflictsJob, type RunContext, type RunResult } from "@crane/agent-protocol";
-import type { CommandEvidence, RunUsage, Task } from "@crane/contracts";
+import { AgentRunError, parseReport, type AgentDriver, type ResolveConflictsJob, type RunContext, type RunResult } from "@crane/agent-protocol";
+import { completionReviewReason, type CommandEvidence, type RunUsage, type Task } from "@crane/contracts";
 import { resumePrompt, systemPrompt } from "../packages/agent-drivers/src/prompts.js";
 
 process.env.CRANE_HOME = mkdtempSync(join(tmpdir(), "crane-home-"));
@@ -46,12 +46,11 @@ function ctxFor(task: Partial<Task>, extra: Partial<RunContext> = {}) {
   return { ctx, notes, tools, sessions, usage };
 }
 
-test("prompts: file-edit guidance reaches fresh, conflict and resumed sessions", () => {
+test("prompts: file-edit guidance reaches fresh and conflict sessions; a resumed session already has it", () => {
   const { ctx } = ctxFor({ autonomy: "propose" });
   const prompts = [
     systemPrompt(ctx.task, null),
     systemPrompt(ctx.task, null, { kind: "resolve_conflicts", base: "origin/main", files: ["a.ts"] }),
-    resumePrompt(),
   ];
   for (const prompt of prompts) {
     assert.match(prompt, /use your native file-editing tools/);
@@ -59,6 +58,72 @@ test("prompts: file-edit guidance reaches fresh, conflict and resumed sessions",
     assert.match(prompt, /a denied command is still subject to the blocked-command instructions/);
   }
   assert.match(systemPrompt(ctxFor({ autonomy: "observe" }).ctx.task, null), /Do not modify, create, or delete files/);
+});
+
+test("prompts: a resumed session gets only what changed, not the standing briefs it already holds", () => {
+  const { ctx } = ctxFor({ autonomy: "propose" });
+  const siblingTasks = [{ id: "t-other", title: "Other", status: "queued" as const, branch: null, hasCommits: null }];
+  const prompt = resumePrompt({ task: ctx.task, siblingTasks });
+  for (const standing of [
+    /Some commands are not allowed/, /Most commands are allowed/, /Report validation/, /check-handle|run <name> --/,
+    /native file-editing tools/, /If you built or changed UI/, /Other recent tasks in this repository/,
+  ]) assert.doesNotMatch(prompt, standing);
+  assert.match(prompt, /earlier instructions still apply, including that refusals are final/);
+  assert.match(prompt, /Only re-run a command if it was not denied and repeating it is safe/);
+  assert.match(prompt, /## Current visual-decision context/);
+  assert.match(prompt, /end your final message with the `crane-report` block/);
+});
+
+test("prompts: a write run relies on the check handle and Crane's whitespace check, and keeps the safety rules", () => {
+  const { ctx } = ctxFor({ autonomy: "act" });
+  const handle = "node '/x/check-handle.js'";
+  const prompt = systemPrompt(ctx.task, null, undefined, { commandAccess: "most", checkHandle: handle });
+  assert.doesNotMatch(prompt, /git diff --check/);
+  assert.doesNotMatch(prompt, /pipeline/);
+  assert.match(prompt, /Report validation from the handle's recorded outcomes/);
+  assert.match(prompt, /A guard refusal is final for this run/);
+  assert.match(prompt, /Never push, and never touch the default branch/);
+  const propose = systemPrompt({ ...ctx.task, autonomy: "propose" }, null, undefined, { commandAccess: "most", checkHandle: handle });
+  assert.match(propose, /edits cannot affect the operator's checkout/);
+  const codex = systemPrompt(ctx.task, null, undefined, { agentCommits: false, sandboxed: true });
+  assert.doesNotMatch(codex, /git diff --check/);
+  assert.match(codex, /Only a check's own process exit status shows that it passed/);
+});
+
+test("prompts: investigate-only report instructions leave out change fields, and such reports still parse", () => {
+  const schemaOf = (prompt: string) => JSON.parse(prompt.split("```crane-report\n\n")[1]!.split("\n\n```")[0]!);
+  const observe = { ...ctxFor({ autonomy: "observe" }).ctx.task, acceptance: ["It holds"] };
+  const readOnly = schemaOf(systemPrompt(observe, null));
+  for (const field of ["changedFiles", "visualReview", "screenshots"]) assert.ok(!(field in readOnly), field);
+  assert.deepEqual(Object.keys(readOnly), ["summary", "completion", "findings", "acceptance"]);
+  const write = schemaOf(systemPrompt(ctxFor({ autonomy: "propose" }).ctx.task, null));
+  for (const field of ["changedFiles", "visualReview", "screenshots"]) assert.ok(field in write, field);
+  const conflict = schemaOf(systemPrompt(observe, null, { kind: "resolve_conflicts", base: "main", files: ["a.ts"] }));
+  assert.ok("changedFiles" in conflict, "merge jobs edit files even for investigate-only tasks");
+  assert.doesNotMatch(systemPrompt(observe, null), /^ {2}"summary"/m, "the schema is printed without indentation");
+
+  const finalText = "Done.\n\n```crane-report\n" + JSON.stringify({
+    summary: "Looked", completion: { status: "completed", reason: "Answered", evidence: "src/a.ts" },
+    findings: [{ title: "F", detail: "D", impact: "low", effort: "small" }],
+    acceptance: [{ criterion: "It holds", met: true, evidence: "Read it" }],
+  }) + "\n```";
+  const report = parseReport(finalText);
+  assert.deepEqual(report.changedFiles, []);
+  assert.equal(report.visualReview, undefined);
+  assert.equal(report.screenshots, undefined);
+  assert.equal(report.completion?.status, "completed");
+  assert.equal(report.acceptance?.[0]?.met, true);
+  assert.equal(completionReviewReason({ autonomy: "observe", report }), null);
+});
+
+test("prompts: the conflict-marker refusal rule is said once per prompt", () => {
+  const { ctx } = ctxFor({ autonomy: "propose" });
+  const job = { kind: "resolve_conflicts", base: "origin/main", files: ["a.ts"] } satisfies ResolveConflictsJob;
+  for (const opts of [{}, { commandAccess: "most" as const }, { commandAccess: "auto" as const }, { sandboxed: true }]) {
+    const prompt = systemPrompt(ctx.task, null, job, opts);
+    assert.equal(prompt.match(/conflict-marker scan/g)?.length, 1, JSON.stringify(opts));
+    assert.match(prompt, /Crane checks for markers itself/);
+  }
 });
 
 test("prompts: a conflict in dependency files makes installing from the resolution a prerequisite for validation", () => {
@@ -77,13 +142,13 @@ test("prompts: a conflict in dependency files makes installing from the resoluti
   assert.match(deferred, /don't treat checks run against the old dependencies as validation/);
 });
 
-test("prompts: fresh, conflict and resumed sessions preserve refusals and validation gaps", () => {
+test("prompts: fresh and conflict sessions preserve refusals and validation gaps", () => {
   const { ctx } = ctxFor({ autonomy: "propose" });
   for (const agentCommits of [true, false]) {
     const prompts = [
       systemPrompt(ctx.task, null, undefined, { agentCommits }),
       systemPrompt(ctx.task, null, { kind: "resolve_conflicts", base: "origin/main", files: ["a.ts"] }, { agentCommits }),
-      resumePrompt(),
+      systemPrompt(ctx.task, null, undefined, { agentCommits, checkHandle: "node '/x/check-handle.js'" }),
     ];
     for (const prompt of prompts) {
       assert.match(prompt, /Do not retry the blocked operation through a script, node, Python/);

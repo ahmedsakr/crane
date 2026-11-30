@@ -131,7 +131,7 @@ test("guard refusals: two tasks surface only overridable rules, and operator All
   } finally { store.close(); }
 });
 
-test("guard prompts: most, listed and auto guidance reaches work, conflicts, fixes and resumes", () => {
+test("guard prompts: most, listed and auto guidance reaches work, conflicts and fixes; resumes keep their system prompt", () => {
   const store = new Store(":memory:");
   try {
     const task = store.createTask({ kind: "maintenance", title: "Guarded", brief: "", autonomy: "propose", repoId: null });
@@ -143,7 +143,7 @@ test("guard prompts: most, listed and auto guidance reaches work, conflicts, fix
     for (const commandAccess of ["most", "listed", "auto"] as const) {
       const opts = { commandAccess };
       for (const job of jobs) {
-        for (const prompt of [systemPrompt(task, null, job, opts), resumePrompt({ task, job }, opts)]) {
+        for (const prompt of [systemPrompt(task, null, job, opts)]) {
           if (commandAccess !== "listed") {
             assert.match(prompt, /Most commands are allowed in this worktree/);
             assert.match(prompt, commandAccess === "most" ? /A guard refusal is final/ : /An auto-mode block is final just like a guard refusal/);
@@ -160,7 +160,10 @@ test("guard prompts: most, listed and auto guidance reaches work, conflicts, fix
         }
         const codex = { agentCommits: false, sandboxed: true };
         assert.equal(systemPrompt(task, null, job, codex), systemPrompt(task, null, job, { ...codex, commandAccess }));
-        assert.equal(resumePrompt({ task, job }), resumePrompt({ task, job }, { ...codex, commandAccess }));
+        // Claude gets the guarded system prompt again on resume; the resume message itself names no access mode.
+        const resumed = resumePrompt({ task, job });
+        assert.match(resumed, /refusals are final/);
+        assert.doesNotMatch(resumed, /Most commands are allowed|Some commands are not allowed/);
       }
     }
     for (const file of ["prompts.ts", "prompt-briefs.ts"]) {

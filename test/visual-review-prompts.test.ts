@@ -55,14 +55,20 @@ test("visual handoffs retain pending decisions after pre-approval withdrawal and
         assert.match(prompt, /do not grant a waiver yourself/);
       }
     }
-    for (const prompt of [systemPrompt(task, null), resumePrompt({ task })]) {
-      assert.match(prompt, /Put remaining capture steps in visualReview.captureInstructions/);
-      assert.match(prompt, /Leave approval requirements and checklist labels to Crane's review view/);
-      assert.match(prompt, /A waiver does not mean inspection occurred/);
+    const factory = { id: "r", name: "crane", path: "/crane", defaultBranch: "main", isFactory: true, addedAt: "2026-01-01" };
+    const other = { ...factory, name: "app", isFactory: false };
+    for (const repo of [null, other, factory]) {
+      const prompt = systemPrompt(task, repo);
+      assert.match(prompt, /Always disclose missing visual inspection: put remaining capture steps in visualReview.captureInstructions/);
+      assert.match(prompt, /only an operator can, and a waiver does not mean inspection occurred/);
       assert.match(prompt, /defer capture directly without attempting it/);
-      assert.match(prompt, /npm run build -w web && npm run screenshot/);
-      assert.match(prompt, /Crane alone verifies candidate coverage/);
+      assert.match(prompt, /does not complete visual validation/);
+      assert.equal(/npm run build -w web && npm run screenshot/.test(prompt), repo === factory, "Crane's command only for Crane");
     }
+    // Coverage and checklist labels come from the visual-decision context, which every write prompt carries.
+    assert.match(userPrompt(task), /Crane verifies candidate coverage after your edits/);
+    assert.match(userPrompt(task), /Crane labels the operator checklist using the latest stored decision/);
+    assert.doesNotMatch(resumePrompt({ task }), /If you built or changed UI/, "a resumed session already holds the screenshot brief");
     assert.doesNotMatch(userPrompt({ ...task, autonomy: "observe" }), /Current visual-decision context/);
   } finally { store.close(); }
 });

@@ -130,12 +130,14 @@ test("inspect args: listed mode and unspecified access retain the previous argum
   assert.deepEqual(claudeArgs(ctx, "observe", tools), claudeArgs({ ...ctx, commandAccess: "listed" }, "observe", tools));
   for (const access of ["most", "auto"] as const) {
     const opts = { commandAccess: access };
-    for (const prompt of [systemPrompt(task, ctx.repo, undefined, opts), resumePrompt(ctx, opts)]) {
-      assert.match(prompt, /Read-only inspection commands on Crane's positive list are allowed/);
-      assert.match(prompt, /Everything else stays blocked/);
-      assert.doesNotMatch(prompt, /Most commands are allowed in this worktree/);
-      assert.match(prompt, /A guard refusal is final/);
-    }
+    const prompt = systemPrompt(task, ctx.repo, undefined, opts);
+    assert.match(prompt, /Read-only inspection commands on Crane's positive list are allowed/);
+    assert.match(prompt, /Everything else stays blocked/);
+    assert.doesNotMatch(prompt, /Most commands are allowed in this worktree/);
+    assert.match(prompt, /A guard refusal is final/);
+    // A resumed session gets the system prompt again, so its message only restates that refusals are final.
+    assert.doesNotMatch(resumePrompt(ctx), /Most commands are allowed in this worktree/);
+    assert.match(resumePrompt(ctx), /refusals are final/);
     assert.equal(systemPrompt(task, ctx.repo, undefined, { ...opts, sandboxed: true }), systemPrompt(task, ctx.repo, undefined, { sandboxed: true }));
   }
 });

@@ -17,12 +17,35 @@ export const AUTONOMY_BRIEF: Record<Task["autonomy"], string> = {
   act: "You may change files. You are working in an isolated git worktree on your own branch. Commit your work with clear messages. Never push, and never touch the default branch.",
 };
 
-export const BLOCKED_BRIEF =
-  "Some commands are not allowed. If one is blocked, don't hunt for a workaround that does the same thing: say what you needed it for, carry on without it if you can, and mention it in your report. Do not retry the blocked operation through a script, node, Python, another shell, a rewritten command, or an equivalent native-tool call (such as replacing a refused marker search with Grep, Glob, or Read). This applies across editing, validation, resumed, and fresh sessions. A refused compound command does not mean compound commands in general need approval; do not guess which part was denied or repackage it to get past the refusal. If a conflict-marker scan is unavailable because of a refusal, report that unavailable scan and its purpose for operator review. Crane shows the operator every blocked command so they can allow it for next time.";
+/**
+ * Said once per prompt, here and in `REFUSAL_IS_FINAL`. Crane checks the
+ * resolved files for markers itself (`merge-conflicts.ts`), so a refused scan
+ * only needs reporting.
+ */
+const MARKER_SCAN_REFUSED =
+  "If a conflict-marker scan is refused, report it as unavailable; Crane checks for markers itself.";
 
+export const BLOCKED_BRIEF =
+  `Some commands are not allowed. If one is blocked, don't hunt for a workaround that does the same thing: say what you needed it for, carry on without it if you can, and mention it in your report. Do not retry the blocked operation through a script, node, Python, another shell, a rewritten command, or an equivalent native-tool call such as Grep, Glob, or Read. This applies across editing, validation, resumed, and fresh sessions. A refused compound command does not mean compound commands in general need approval; do not guess which part was denied or repackage it to get past the refusal. ${MARKER_SCAN_REFUSED} Crane shows the operator every blocked command so they can allow it for next time.`;
+
+const VALIDATION_GAPS =
+  "If a blocked command prevents an end-to-end check, state that the check remains incomplete in your final report; passing unit tests do not complete it. Include the blocked command's purpose and any remaining validation in the report even if you can finish the code changes.";
+
+/**
+ * Validation rules for Claude Code runs with the check handle, which records
+ * each check's exit code and flags results made stale by later edits. Crane
+ * runs the whitespace check on the candidate itself (`whitespace-check.ts`).
+ */
+export const HANDLE_VALIDATION_BRIEF =
+  `Report validation from the handle's recorded outcomes: which checks passed, failed, were blocked, or were not run. Finish relevant edits before starting a check, and chain prerequisite builds with &&. ${VALIDATION_GAPS}`;
+
+/** Validation rules for runs without the check handle (Codex, investigate-only), whose evidence is the exit status. */
 export const VALIDATION_BRIEF =
-  "A successful tool call (is_error=false) or passing TAP counts do not establish a process exit code. If the command result supplies no authoritative exit status, report its process outcome as unknown and disclose the missing exit evidence in your validation summary. " +
-  "Report validation accurately: distinguish checks that passed from checks that failed, were blocked, or were not run. Run each check separately without output-filtering pipelines (such as piping to tail, grep, or head), or capture each check's actual exit status before summarizing its logs. A pipeline's status may come from the output filter rather than the check; never infer success from shortened output. Run `git diff --check` as a separate command from informational Git commands such as status, stat, or diff inspection, and retain its own exit status. Do not use `git diff --check; git status` or similar semicolon chains: their recorded exit status belongs to the final command and cannot establish that whitespace validation passed. Finish all relevant edits before starting builds, typechecks, or tests; do not edit their inputs while they run. When direct tests import compiled workspace packages, await a successful package build after the final relevant edit before starting those tests. Further edits invalidate affected local results: rebuild changed packages and rerun dependent checks before reporting a pass for the final code. Chain prerequisite builds with && so checks do not run after a failed build, and retain failure diagnostics. If a blocked command prevents an end-to-end check, state that the check remains incomplete in your final report; passing unit tests or a clean diff does not complete it. Include the blocked command's purpose and any remaining validation in the report even if you can finish the code changes.";
+  `Report validation accurately: say which checks passed, failed, were blocked, or were not run. Only a check's own process exit status shows that it passed, not a successful tool call, passing test counts, or output filtered through a pipeline; without one, report the outcome as unknown. Finish relevant edits before starting a check, chain prerequisite builds with &&, and rerun affected checks after further edits. ${VALIDATION_GAPS}`;
+
+export function validationBrief(checkHandle: string | undefined): string {
+  return checkHandle ? HANDLE_VALIDATION_BRIEF : VALIDATION_BRIEF;
+}
 
 /**
  * For Claude Code, whose Bash tool reports no exit code: run checks through
@@ -32,23 +55,35 @@ export const VALIDATION_BRIEF =
 export function checkHandleBrief(command: string | undefined): string {
   if (!command) return "";
   return [
-    `From the worktree root, run builds, typechecks, and tests with \`${command} run <name> -- <command>\`. Use one short name per active check. The handle prints one pass line or a failure digest and gives the full log path.`,
-    `For background checks use \`${command} wait <name>\` (300 seconds by default, at most 540 with \`--timeout <seconds>\`). Exit 75 means it is still running. Wait again. Exit 70 means the runner was lost. Report the outcome as unknown. Completed checks return their own exit codes.`,
-    "Use recorded outcomes in your report. Crane appends them and flags stale results. Rerun affected checks after edits.",
+    `From the worktree root, run builds, typechecks, and tests with \`${command} run <name> -- <command>\`, one short name per active check; it prints a pass line or a failure digest with the full log path.`,
+    `For background checks use \`${command} wait <name>\` (300 seconds by default, at most 540 with \`--timeout <seconds>\`). Exit 75 means it is still running, so wait again; exit 70 means the runner was lost, so report the outcome as unknown; otherwise it returns the check's exit code.`,
+    "Crane appends the recorded outcomes to your report and flags stale ones, so rerun affected checks after edits.",
   ].join(" ");
 }
 
 export const FILE_EDIT_BRIEF =
-  "When file changes are authorized, use your native file-editing tools (such as Edit, Write, or apply_patch) to create and modify files. Avoid shell heredocs for file edits: they can trigger shell security checks even when the intended edit is allowed. Choose file-editing tools before attempting a shell write; a denied command is still subject to the blocked-command instructions.";
+  "When file changes are authorized, use your native file-editing tools (such as Edit, Write, or apply_patch). Avoid shell heredocs for file edits, which can trigger shell security checks; a denied command is still subject to the blocked-command instructions.";
 
-export const SCREENSHOT_BRIEF =
-  [
-    "Before starting dependent captures, wait for the UI build to finish successfully. Crane's screenshot tool serves web/dist, so starting captures while a build is running can capture an earlier build or race its replacement. Use `npm run build -w web && npm run screenshot -- ...` for Crane. Parallelize viewport captures only after the prerequisite build has completed successfully; rebuild after any further UI changes. Apply the same ordering to operator capture commands in your handoff.",
-    'Every code-change report must include "visualReview": { "required": true, "reason": "changed views and remaining review" } for UI work, even when screenshots were captured and inspected by the agent. Use required: false with a reason only when no UI was built or changed. Missing classification holds automatic merge unless the operator pre-approved the task. Only an operator can authorize candidate inspection or a waiver; Crane records automatic waivers from operator pre-approval, including conflict resolutions. Agent screenshots do not record that decision.',
-    "If you built or changed UI, capture screenshots of the finished UI using the repository's existing screenshot or browser tools, inspect them, and attach them in your report's screenshots array. Include the changed views and required wide, short, and phone sizes, with captions describing the view and viewport. Save PNG, JPEG, or WebP files inside the worktree (prefer an ignored directory such as .crane/screenshots), and report worktree-relative paths. Crane retains up to 12 images, each at most 10 MiB, with the task after the worktree is removed. Do not commit screenshots just to attach them. Screenshot instructions do not authorize writes in investigate-only mode or bypassing sandbox restrictions.",
-    "When your environment is known to block local servers or browsers (including Codex's no-network sandbox), defer capture directly without attempting it. If capture is blocked or unavailable, explain the reason and the remaining visual validation in your summary; leave screenshots empty and never substitute mockups or claim capture succeeded. Passing typecheck, tests, or review and merge checks does not complete visual validation.",
-    "Always disclose missing visual inspection. Put remaining capture steps in visualReview.captureInstructions as plain text. Include the changed routes and states, exact build and screenshot commands, interactions, and wide, short, and phone viewport sizes. Include what to inspect in the images. Leave approval requirements and checklist labels to Crane's review view, which uses the latest stored decision. A waiver does not mean inspection occurred. Crane alone verifies candidate coverage and records automatic waivers authorized by operator pre-approval.",
-  ].join("\n\n");
+/** Crane's own capture command, for runs on the factory repository only. */
+export const FACTORY_SCREENSHOT_COMMAND =
+  "In Crane, use `npm run build -w web && npm run screenshot -- ...`, starting captures only after the build succeeds and rebuilding after UI changes.";
+
+const SCREENSHOT_CAPTURE =
+  "If you built or changed UI, capture the finished UI with the repository's screenshot or browser tools after its build succeeds, inspect the images, and attach them in the report's screenshots array: changed views at wide, short, and phone sizes, captioned with view and viewport. Save up to 12 PNG, JPEG, or WebP files of at most 10 MiB under an ignored worktree directory such as .crane/screenshots, report worktree-relative paths, and don't commit them. Screenshot instructions do not authorize writes in investigate-only mode or bypassing sandbox restrictions.";
+
+const SCREENSHOT_REST = [
+  'Report UI work as "visualReview": { "required": true, "reason": "..." } even after inspecting screenshots yourself; use required: false only when no UI was built or changed. Your screenshots do not record an inspection decision: only an operator can, and a waiver does not mean inspection occurred.',
+  "When your environment is known to block local servers or browsers (including Codex's no-network sandbox), defer capture directly without attempting it, and never substitute mockups or claim capture succeeded. Always disclose missing visual inspection: put remaining capture steps in visualReview.captureInstructions as plain text, with the changed routes and states, exact build and screenshot commands, interactions, wide, short, and phone sizes, and what to inspect. Passing typecheck, tests, or review and merge checks does not complete visual validation.",
+];
+
+/**
+ * Coverage, pre-approval waivers and checklist labels are in the user
+ * prompt's visual-decision context (`visualDecisionBrief`), not repeated here.
+ */
+export function screenshotBrief(isFactory: boolean): string {
+  const capture = isFactory ? `${SCREENSHOT_CAPTURE} ${FACTORY_SCREENSHOT_COMMAND}` : SCREENSHOT_CAPTURE;
+  return [capture, ...SCREENSHOT_REST].join("\n\n");
+}
 
 /**
  * For agents in a sandbox with no network (Codex). On Linux, Codex enforces
@@ -87,7 +122,7 @@ const GUARD_REFUSES =
   "Most commands are allowed in this worktree. Crane's command guard refuses dangerous ones: pushing, merging, moving shared branches, touching anything outside the worktree except permitted temporary files, operator actions such as approving tasks, publishing or deploying without an operator rule, privilege escalation, credentials, and changes to agent settings or hooks.";
 
 const REFUSAL_IS_FINAL =
-  "don't retry it rewritten, through a script, another interpreter or shell, or an equivalent native-tool call. Say what you needed it for, continue independent work where possible, and mention the refusal and any remaining validation in your report. This applies across editing, validation, resumed, and fresh sessions. Do not guess which part of a refused compound command was denied or repackage it to get past the refusal. If a conflict-marker scan is refused, report it as unavailable with its purpose for operator review.";
+  `don't retry it rewritten, through a script, another interpreter or shell, or an equivalent native-tool call. Say what you needed it for, continue independent work where possible, and mention the refusal in your report. This applies across editing, validation, resumed, and fresh sessions. Do not guess which part of a refused compound command was denied or repackage it to get past the refusal. ${MARKER_SCAN_REFUSED}`;
 
 const MOST_COMMANDS_BRIEF = `${GUARD_REFUSES} A guard refusal is final for this run: ${REFUSAL_IS_FINAL} Only the operator can allow outward-facing commands for a later run; hard guard refusals cannot be allowed.`;
 
