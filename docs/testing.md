@@ -595,7 +595,8 @@ the process's own exit code to `<name>.json` (the directory ignores itself),
 and exits with that code. `wait` blocks for at most 300 seconds by default and
 540 with `--timeout` and exits with the check's code, 75 if
 it is still running, or 70 when its runner stopped without a result, which
-stays unknown. A completed pass prints one line with elapsed time, available
+stays unknown. `run` refuses a name whose check is still running (exit 64),
+since a second run would truncate the first one's log and record. A completed pass prints one line with elapsed time, available
 node:test counts and the full log path. A failure prints up to 59 lines of
 diagnostics (or a short tail when no failures are recognized) plus the outcome.
 This replaces redirecting to a log, echoing `EXIT=$?`, and

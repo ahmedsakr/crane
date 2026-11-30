@@ -57,6 +57,9 @@ function run(name: string, argv: string[]): void {
   if (!command) usage("run needs a command after --");
   const root = process.cwd();
   const dir = ensureChecksDir(root);
+  // A second run would truncate the first one's log, and whichever finished last would own the record.
+  const current = readCheckRecord(dir, name);
+  if (current?.status === "running" && alive(current.pid)) usage(`a check named ${name} is already running; wait for it or use another name`);
   const log = join(dir, `${name}.log`);
   const fd = openSync(log, "w");
   const record: CheckRecord = {
