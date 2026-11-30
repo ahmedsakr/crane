@@ -36,6 +36,10 @@ export function fixableFailures(runs: ValidationRun[]): ValidationRun[] {
 export async function fixFailedChecks(req: MergeRequest, merge: FailedMerge, failed: ValidationRun[]): Promise<string> {
   const { workdir: cwd, emit } = req;
   const { commit, base, branchSha } = merge;
+  const reviewFailures = failedInReview(req.task.report?.validation ?? [], branchSha, failed);
+  if (reviewFailures.length) {
+    throw new MergeError(`Merge checks failed. These checks also failed in review on task branch commit ${branchSha.slice(0, 7)}: ${reviewFailures.join(", ")}. Fix the task branch before approving again.`);
+  }
   const failures: FailedCheck[] = failed.map((r) => ({ command: r.command!, exitCode: r.exitCode, logs: failureExcerpt(r.logs) }));
   const commands = failures.map((f) => f.command);
   emit("note", `Merge checks failed on the merge with ${base.label}: ${commands.join(", ")}. Asking an agent to fix the merge.`, { fixChecks: commands });
@@ -56,6 +60,15 @@ export async function fixFailedChecks(req: MergeRequest, merge: FailedMerge, fai
   emit("note", `An agent changed ${files.length} file${files.length === 1 ? "" : "s"} to fix the merge: ${files.slice(0, 5).join(", ")}${files.length > 5 ? ", …" : ""}. Running the merge checks again.`,
     { fixedFiles: files });
   return head;
+}
+
+/** Match each failed merge command against its latest review result on this branch tip. */
+function failedInReview(runs: ValidationRun[], branchSha: string, failed: ValidationRun[]): string[] {
+  const latest = new Map<string, ValidationRun["status"]>();
+  for (const run of runs) {
+    if (run.phase === "review" && run.commit === branchSha && run.command) latest.set(run.command, run.status);
+  }
+  return [...new Set(failed.flatMap(({ command }) => command && latest.get(command) === "failed" ? [command] : []))];
 }
 
 /** Run the fixer, putting the worktree back on the merge commit if it fails or is stopped. */
