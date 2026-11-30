@@ -119,11 +119,14 @@ test("check handle: failing run and wait print the bounded digest", (t) => {
 
 test("check handle: wait is bounded while a check runs, then returns its result", async (t) => {
   const cwd = worktree(t);
-  const runner = spawn(process.execPath, [handle, "run", "slow", "--", node, "-e", JSON.stringify("setTimeout(() => process.exit(4), 1500)")], { cwd, stdio: "ignore" });
+  const runner = spawn(process.execPath, [handle, "run", "slow", "--", node, "-e", JSON.stringify("setTimeout(() => process.exit(4), 3000)")], { cwd, stdio: "ignore" });
   const exited = new Promise((resolve) => runner.on("exit", resolve));
   const early = handleRun(cwd, ["wait", "slow", "--timeout", "0"]);
   assert.equal(early.status, STILL_RUNNING_EXIT, early.stdout + early.stderr);
   assert.match(early.stdout, /still running after .*Run wait again/);
+  const twin = handleRun(cwd, ["run", "slow", "--", "true"]);
+  assert.equal(twin.status, 64, "a second run with the same name can't overwrite the running one");
+  assert.match(twin.stderr, /a check named slow is already running/);
   const done = handleRun(cwd, ["wait", "slow", "--timeout", "20"]);
   assert.equal(done.status, 4, done.stdout + done.stderr);
   assert.match(done.stdout, /crane-check slow: failed \(exit 4\)/);
