@@ -32,7 +32,7 @@ function AllowedTools({ repo }: { repo: ConnectedRepo }) {
 }
 
 /** Which sheet a row opens for its repo. */
-export type RepoSheet = { kind: "checks" | "commands"; repo: ConnectedRepo };
+export type RepoSheet = { kind: "checks" | "commands" | "after-merge"; repo: ConnectedRepo };
 
 function RepoActions({ repo, onOpen }: { repo: ConnectedRepo; onOpen: (sheet: RepoSheet) => void }) {
   const { refresh, instruct } = useApp();
@@ -44,6 +44,9 @@ function RepoActions({ repo, onOpen }: { repo: ConnectedRepo; onOpen: (sheet: Re
       </button>
       <button className="btn btn-quiet btn-sm" aria-label={`Commands for ${repo.name}`} onClick={() => onOpen({ kind: "commands", repo })}>
         Commands
+      </button>
+      <button className="btn btn-quiet btn-sm" aria-label={`After merge for ${repo.name}`} onClick={() => onOpen({ kind: "after-merge", repo })}>
+        After merge
       </button>
       <button className="btn btn-quiet btn-sm" onClick={() => instruct(newTaskInstruction(repo))}>
         New task
@@ -69,6 +72,7 @@ export function RepoRow({ repo, onOpen }: { repo: ConnectedRepo; onOpen: (sheet:
           {repo.name}
           {repo.isFactory && <span className="chip chip-crane">factory</span>}
           {access && <span className="chip" title={COMMAND_ACCESS_LABEL[repo.tools.commands]}>{access}</span>}
+          {repo.afterMerge.enabled && <span className="chip chip-ok">After merge on</span>}
         </span>
         <span className="row-meta mono" style={{ display: "block" }}>
           {repo.path} · {repo.defaultBranch}

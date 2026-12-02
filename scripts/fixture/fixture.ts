@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
 export const FIXTURE = {
-  version: 1,
+  version: 2,
   clock: "2026-01-15T16:00:00.000Z",
   timeZone: "UTC",
   locale: "en-US",

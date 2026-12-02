@@ -5,6 +5,7 @@ import { App } from "./App";
 import "./styles/app.css";
 import "./styles/auth.css";
 import "./styles/operators.css";
+import "./styles/after-merge.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

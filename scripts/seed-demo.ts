@@ -15,6 +15,7 @@ import { craneHome } from "@crane/backend-runtime";
 import { OperatorActions } from "@crane/factory/actions";
 import { withActor } from "@crane/backend-runtime";
 import type { TaskKind, Autonomy, TaskStatus, EventActor, RunKind } from "@crane/contracts";
+import { seedAfterMerge } from "./seed-demo-after-merge.ts";
 
 if (!process.env.CRANE_HOME) {
   console.error("Set CRANE_HOME to a scratch directory first. This script writes sample data.");
@@ -411,6 +412,7 @@ function seedClientFollowUps(client: ReturnType<typeof seedClientReview>) {
 
 const n = seedHistory();
 seedPurposeHistory();
+await seedAfterMerge(store, actions, web, mergedGoalTaskId);
 seedQueuedWork();
 const client = seedClientReview();
 seedClientFollowUps(client);
