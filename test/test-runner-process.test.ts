@@ -70,7 +70,10 @@ test("test runner process: SIGTERM cancels the worker group and cannot report su
       import { dirname, join } from "node:path";
       import { fileURLToPath } from "node:url";
       const dir = dirname(fileURLToPath(import.meta.url));
-      process.once("SIGTERM", () => { writeFileSync(join(dir, "stopped"), "yes"); process.exit(0); });
+      // The runner signals the whole group and node --test also stops its worker, so
+      // SIGTERM can arrive twice. With once(), the second could kill the worker by
+      // default before it records the first.
+      process.on("SIGTERM",() => { writeFileSync(join(dir, "stopped"), "yes"); process.exit(0); });
       test("waiting fixture", async () => {
         writeFileSync(join(dir, "ready"), "yes");
         await new Promise(() => { setInterval(() => {}, 1000); });
