@@ -3,10 +3,60 @@ import assert from "node:assert/strict";
 import {
   actorLabel, describeClient, errorMessage, isRunnerOnline, normalizeUsername, runCostLabel, runTokens, runnerLabel,
   RUNNER_EVENT_TYPES, RUNNER_JOB_KINDS, RUNNER_JOB_STATES, RUNNER_LIMITS,
+  validateAfterMergePlan, validateAfterMergeSteps,
   visualReviewPending, visualReviewWaivedByPreApproval, type EventActor, type EventType, type RunKind, type RunUsage, type VisualReview,
 } from "@crane/contracts";
 
 const HOST: EventActor = { kind: "host", name: "ahmed" };
+
+const afterMergePlan = {
+  summary: "Build and deploy the app",
+  steps: [
+    { command: "npm run build", purpose: "Build the app" },
+    { command: "npm run deploy", purpose: "Deploy the build" },
+  ],
+  requirements: ["Deployment credentials"],
+  risks: ["Publishes to production"],
+};
+
+test("after-merge plans preserve step order and reject invalid step counts", () => {
+  assert.deepEqual(validateAfterMergePlan(afterMergePlan), afterMergePlan);
+  const step = afterMergePlan.steps[0]!;
+  const steps = Array.from({ length: 20 }, () => step);
+  assert.equal(validateAfterMergePlan({ ...afterMergePlan, steps }).steps.length, 20);
+  for (const invalid of [undefined, [], "npm run build", [...steps, step]]) {
+    assert.throws(() => validateAfterMergePlan({ ...afterMergePlan, steps: invalid }), /After-merge steps must be a list of 1 to 20 steps/);
+  }
+});
+
+test("after-merge discovery and manual edits enforce the same step rules", () => {
+  const step = { command: "x".repeat(2000), purpose: "x".repeat(500) };
+  assert.deepEqual(validateAfterMergeSteps([step]), [step]);
+  const escapedSpace = { ...step, command: "printf %s hello\\ " };
+  assert.deepEqual(validateAfterMergeSteps([escapedSpace]), [escapedSpace]);
+  const invalid: [unknown, RegExp][] = [
+    [null, /Step 1 must be an object/],
+    [{ ...step, command: "  " }, /Step 1 command must be text between 1 and 2000 characters/],
+    [{ ...step, command: step.command + " " }, /Step 1 command must be text between 1 and 2000 characters/],
+    [{ ...step, purpose: step.purpose + "x" }, /Step 1 purpose must be text of at most 500 characters/],
+    ...["\t", "\n", "\r", "\0", "\u007f", "\u0085"].map((control): [unknown, RegExp] => [
+      { ...step, command: "npm run build" + control },
+      /Step 1 command must not contain control characters/,
+    ]),
+  ];
+  for (const [value, message] of invalid) {
+    assert.throws(() => validateAfterMergeSteps([value]), message);
+    assert.throws(() => validateAfterMergePlan({ ...afterMergePlan, steps: [value] }), message);
+  }
+});
+
+test("after-merge plans bound requirement and risk lists", () => {
+  const entries = Array.from({ length: 20 }, (_, index) => `Entry ${index + 1}`);
+  const plan = { ...afterMergePlan, requirements: entries, risks: entries };
+  assert.deepEqual(validateAfterMergePlan(plan), plan);
+  assert.throws(() => validateAfterMergePlan({ ...plan, requirements: [...entries, "Extra"] }), /Requirements must be a list of at most 20 entries/);
+  assert.throws(() => validateAfterMergePlan({ ...plan, risks: [...entries, "Extra"] }), /Risks must be a list of at most 20 entries/);
+});
 
 test("access: contract helpers describe clients and actors", () => {
   const cases: [string | null, string | null][] = [

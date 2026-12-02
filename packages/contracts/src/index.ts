@@ -4,6 +4,27 @@ export { runCostLabel, runTokens } from "./run-labels.js";
 export { checkLogPreview, failureExcerpt, tapFailures } from "./check-logs.js";
 export { GOAL_TASK_PHASES, goalProgress, goalTaskPhase, validateGoalPlan, goalWaves } from "./goals.js";
 export type { Goal, GoalTask, GoalTaskPhase, GoalPlan, GoalProgress, GoalDetail, GoalListItem, GoalSummary, NewGoal } from "./goals.js";
+export {
+  AFTER_MERGE_LABEL,
+  AFTER_MERGE_EDITORS_LABEL,
+  AFTER_MERGE_PROPOSAL_STATUS_LABEL,
+  AFTER_MERGE_RUN_STATUS_LABEL,
+  AFTER_MERGE_STEP_STATUS_LABEL,
+  AFTER_MERGE_CHANGE_ACTION_LABEL,
+  validateAfterMergePlan,
+  validateAfterMergeSteps,
+} from "./after-merge.js";
+export type {
+  AfterMergeStep,
+  AfterMergeConfig,
+  AfterMergePlan,
+  AfterMergeProposal,
+  AfterMergeRun,
+  AfterMergeStepResult,
+  AfterMergeEditor,
+  AfterMergeChange,
+  AfterMergeView,
+} from "./after-merge.js";
 export { nextCrewFire, validateCrewSchedule, crewScheduleLabel } from "./crew-schedules.js";
 export type { CrewSchedule, CrewScheduleInput } from "./crew-schedules.js";
 export type {

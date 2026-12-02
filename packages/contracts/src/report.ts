@@ -13,6 +13,8 @@ export interface Finding {
 export interface Report {
   /** Untrusted research output; validated again before it becomes a goal's draft plan. */
   goalPlan?: unknown;
+  /** Untrusted research output; validated before it becomes an after-merge proposal plan. */
+  afterMergePlan?: unknown;
   /** Missing or non-completed outcomes require operator review for implementation work. */
   completion?: { status: "completed" | "blocked" | "incomplete" | "already_satisfied"; reason: string; evidence: string };
   /** Factory-owned Git evidence, never read from agent output. */

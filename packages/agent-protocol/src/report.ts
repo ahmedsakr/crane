@@ -35,6 +35,7 @@ export function parseReport(finalText: string): Report {
         : [];
       return {
         ...(raw.goalPlan !== undefined ? { goalPlan: raw.goalPlan } : {}),
+        ...(raw.afterMergePlan !== undefined ? { afterMergePlan: raw.afterMergePlan } : {}),
         summary: String(raw.summary ?? "").trim() || firstParagraph(block.rest),
         findings,
         ...(raw.completion && typeof raw.completion === "object"

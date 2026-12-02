@@ -11,8 +11,9 @@ import { moduleRefs, packageImportViolations, parseSource, specifiers } from "./
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 test("contracts preserve the complete public type and runtime export names", async () => {
-  // Captured from index.ts before splitting, including main's acceptanceCheckRun addition.
+  // Keep the full public surface explicit, including additions since the domain split.
   const types = `AcceptanceResult Agent AgentRun AgentState Analytics AuthStatus Autonomy BlockedCall BlockedTool CommandAccess CommandEvidence
+AfterMergeChange AfterMergeConfig AfterMergeEditor AfterMergePlan AfterMergeProposal AfterMergeRun AfterMergeStep AfterMergeStepResult AfterMergeView
 CrewSchedule CrewScheduleInput DiffFile DiffHunk DiffLine DriverInfo DriverName DriverSettings EventActor EventType
 Finding FollowUpSource FollowUpState Goal GoalDetail GoalListItem GoalPlan GoalProgress GoalSummary GoalTask GoalTaskPhase
 InviteCheck InviteSummary Lookout LookoutInfo MaintenanceRole MaintenanceRoleInfo MergeOutcome NewGoal NewTask
@@ -23,13 +24,14 @@ TaskKind TaskRunOptions TaskStatus TaskSummary ValidationRun VisualReview
 RunnerAgentJob RunnerEventBatch RunnerEventType RunnerFailedCheck RunnerHeartbeat RunnerHeartbeatReply RunnerJob
 RunnerJobKind RunnerJobState RunnerResult RunnerSiblingTask RunnerSummary`.split(/\s+/).sort();
   const values = `ACTIVE_STATUSES ALL_STATUSES AUTONOMY_LABEL COMMAND_ACCESS COMMAND_ACCESS_DETAIL COMMAND_ACCESS_LABEL DRIVER_LABEL DRIVER_NAMES EFFORT_LEVELS FINISHED_STATUSES
+AFTER_MERGE_LABEL AFTER_MERGE_EDITORS_LABEL AFTER_MERGE_PROPOSAL_STATUS_LABEL AFTER_MERGE_RUN_STATUS_LABEL AFTER_MERGE_STEP_STATUS_LABEL AFTER_MERGE_CHANGE_ACTION_LABEL
 GOAL_TASK_PHASES KIND_LABEL LOOKOUT LOOKOUTS MAINTENANCE_ROLE MAINTENANCE_ROLES MAX_NAME_LENGTH MIN_PASSWORD_LENGTH
 MODEL_SUGGESTIONS POSTMORTEM_WHEN_LABEL RUN_KIND_LABEL RUN_PURPOSE_LABEL SHIPPED_STATUSES STATUS_LABEL UNSHIPPED_STATUSES USERNAME_PATTERN acceptanceCheckRun
 acceptanceFor actorLabel checkLogPreview choosableDrivers completionReviewReason crewScheduleLabel describeClient diffFiles driverLabel
 errorMessage eventActor failureExcerpt followUpFor goalProgress goalTaskPhase goalWaves inviteLinkPath isCommandAccess isDriverName isEventActor isLookout
 isReasonedRefusal isMaintenanceRole isScheduled isTunable lastMergeOutcome lookoutsLabel nextCrewFire normalizeUsername parseDiff
 prerequisiteMet ruleLabel runCostLabel runTokens settingsLabel splitRows tapFailures trimValidationRun unmetAcceptance
-validateCrewSchedule validateGoalPlan visualReviewPending visualReviewWaivedByPreApproval
+validateAfterMergePlan validateAfterMergeSteps validateCrewSchedule validateGoalPlan visualReviewPending visualReviewWaivedByPreApproval
 RUNNER_EVENT_TYPES RUNNER_JOB_KINDS RUNNER_JOB_STATES RUNNER_LIMITS isRunnerOnline runnerLabel`.split(/\s+/).sort();
   const file = join(root, "packages/contracts/src/index.ts");
   const exports = parseSource(readFileSync(file, "utf8"), file).program.body;
@@ -58,7 +60,7 @@ test("check log previews keep TAP failures and fall back to the end of other log
 test("contract domain modules use erased imports between domains", () => {
   const domains = [
     "task.ts", "report.ts", "repo.ts", "events.ts", "crew.ts",
-    "lookouts.ts", "runs.ts", "overview.ts", "drivers.ts", "merge.ts", "access.ts",
+    "lookouts.ts", "runs.ts", "overview.ts", "drivers.ts", "merge.ts", "access.ts", "after-merge.ts",
   ];
   const src = join(root, "packages/contracts/src");
   for (const file of domains) {
