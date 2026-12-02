@@ -45,6 +45,7 @@ import * as runnerJobs from "./actions/runner-jobs.js";
 import type { OutgoingBundle } from "./remote/bundle.js";
 import type { StagedBundle } from "./remote/incoming.js";
 import * as schedules from "./actions/schedules.js";
+import { sendBack } from "./actions/send-back.js";
 import * as settings from "./actions/settings.js";
 import * as tasks from "./actions/tasks.js";
 import type { RunnersRequired } from "./settings.js";
@@ -184,6 +185,11 @@ export class OperatorActions {
 
   reject(id: string, note?: string): Promise<Task> {
     return review.reject(this.store, id, note);
+  }
+
+  /** Send a task in review back to its agent on the same branch, with a note and its failed review checks. */
+  sendBack(id: string, note?: string): Promise<Task> {
+    return sendBack(this.store, id, note);
   }
 
   // Agents

@@ -47,6 +47,7 @@ function reviewSteps(task: NextStepTask, main: string): NextStep[] {
   const next: NextStep[] = [];
   next.push([`crane approve ${id}`, branch ? `merge into ${main} and push` : "mark as reviewed"]);
   if (branch) next.push([`crane approve ${id} --no-merge`, `approve only, keep ${branch}`]);
+  if (branch && task.autonomy !== "observe") next.push([`crane send-back ${id} -m "…"`, `send it back to its agent on ${branch}`]);
   next.push([`crane decline ${id}`, branch ? "discard the branch" : "dismiss"]);
   if (branch) next.push([`crane diff ${id}`, "see the changes"]);
   if (task.report?.findings.length && task.autonomy === "observe") next.push([`crane follow-up ${id} 1`, "act on finding 1"]);

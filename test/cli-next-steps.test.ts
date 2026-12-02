@@ -11,10 +11,11 @@ const task = (status: TaskStatus, extra: Partial<NextStepTask> = {}): NextStepTa
 const facts = (extra: Partial<NextStepFacts> = {}): NextStepFacts => ({ main: "main", waiting: [], ...extra });
 const commands = (t: NextStepTask, f = facts()) => nextSteps(t, f).map(([command]) => command);
 
-test("next steps: needs_review offers approve, approve-only, decline and diff for a branch", () => {
+test("next steps: needs_review offers approve, approve-only, send back, decline and diff for a branch", () => {
   assert.deepEqual(nextSteps(task("needs_review"), facts()), [
     ["crane approve t-1", "merge into main and push"],
     ["crane approve t-1 --no-merge", "approve only, keep crane/x-t-1"],
+    ["crane send-back t-1 -m \"…\"", "send it back to its agent on crane/x-t-1"],
     ["crane decline t-1", "discard the branch"],
     ["crane diff t-1", "see the changes"],
   ]);

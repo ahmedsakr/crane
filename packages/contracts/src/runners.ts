@@ -8,6 +8,7 @@ import type { DriverName } from "./drivers.js";
 import type { CommandAccess } from "./repo.js";
 import type { CommandEvidence, TaskEvent } from "./events.js";
 import type { RunUsage } from "./runs.js";
+import type { SendBack } from "./send-back.js";
 import type { Autonomy, PrerequisiteState, Task } from "./task.js";
 
 /** A registered container, as operators see it. Never includes its token. */
@@ -151,6 +152,7 @@ export interface RunnerJob {
   siblingTasks?: RunnerSiblingTask[];
   prerequisites?: PrerequisiteState[];
   postmortemPrompt?: string;
+  sendBack?: SendBack;
   commandEvidence?: CommandEvidence[];
   priorRefusals?: TaskEvent[];
   allowedTools?: string[];

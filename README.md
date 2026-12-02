@@ -270,6 +270,7 @@ Crane stores no agent credentials for container tasks: your Claude Code and Code
 | `crane show <id>` | Summary, check failure previews, findings, changed files, and recent activity. Add `--check-logs` for full stored check logs, including with `--json`. |
 | `crane watch [id]` | Follow a task, or the whole factory, live |
 | `crane approve <id>` / `crane decline <id>` | Decide on work that's waiting for you. Approving merges and pushes it (`--no-merge` to approve only). |
+| `crane send-back <id> [-m note]` | Send a task in review back to its agent on the same branch and worktree, with your note and the output of review checks that failed on its latest commit. **Send back** on the task page does the same. A note is needed when no review check failed. |
 | `crane pre-approve <id>` | Approve a queued or running task ahead of time, so it merges once its checks pass (`--undo` to take it back) |
 | `crane merge <id>` | Merge and push a task you approved only, or one that finished on its own branch |
 | `crane diff <id>` | See what a task changed on its branch, or its changes so far, uncommitted work included, while it runs. `--files` lists the files with lines added and removed; `--file <path>` shows one file |

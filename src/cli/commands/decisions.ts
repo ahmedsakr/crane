@@ -14,6 +14,7 @@ export function registerDecisions(program: Command, ctx: CliContext): void {
   registerApprove(program, ctx);
   registerMerge(program, ctx);
   registerPreApprove(program, ctx);
+  registerSendBack(program, ctx);
   act(program, "decline", "Decline a task and discard its branch", (id, n) => actions.reject(id, n), "Declined");
   act(program, "cancel", "Stop a queued or running task", (id) => actions.cancel(id), "Cancelled");
 }
@@ -84,6 +85,23 @@ function registerPreApprove(program: Command, { store, actions }: CliContext): v
         const main = (m.repoId && store.getRepo(m.repoId)?.defaultBranch) || "main";
         ui.ok(`Pre-approved. Crane merges it into ${main} after its checks and acceptance pass; visual review is waived, including conflict resolutions  ${ui.dim(m.id)}`);
         console.log(ui.hint([`crane watch ${m.id}`, "follow along live"], [`crane pre-approve ${m.id} --undo`, "wait for review instead"]));
+      } catch (err) {
+        ui.fail(errorMessage(err));
+      }
+    });
+}
+
+function registerSendBack(program: Command, { actions }: CliContext): void {
+  program
+    .command("send-back")
+    .description("Send a task in review back to its agent on the same branch, with its failed review checks")
+    .argument("<id>")
+    .option("-m, --message <note>", "what the agent should change; needed when no review check failed")
+    .action(async (id: string, opts: { message?: string }) => {
+      try {
+        const m = await actions.sendBack(id, opts.message);
+        ui.ok(`Sent back to its agent on ${m.branch}  ${ui.dim(m.id)}`);
+        console.log(ui.hint([`crane watch ${m.id}`, "follow along live"]));
       } catch (err) {
         ui.fail(errorMessage(err));
       }

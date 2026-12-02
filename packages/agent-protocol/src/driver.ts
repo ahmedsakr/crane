@@ -1,4 +1,4 @@
-import type { CommandAccess, CommandEvidence, EventType, PrerequisiteState, Task, TaskEvent, Report, Repo, RunUsage } from "@crane/contracts";
+import type { CommandAccess, CommandEvidence, EventType, PrerequisiteState, SendBack, Task, TaskEvent, Report, Repo, RunUsage } from "@crane/contracts";
 
 /** A sibling task's state when the agent starts; never includes another worktree's path. */
 export interface SiblingTask extends Pick<Task, "id" | "title" | "status" | "branch"> {
@@ -56,6 +56,11 @@ export interface RunContext {
    * the run starts. It stands in for `task.brief`, which stores only one line.
    */
   postmortemPrompt?: string;
+  /**
+   * What the operator sent this task back with, when it came back from review
+   * to its agent on the same branch. Unset otherwise, and once it is next ready for review.
+   */
+  sendBack?: SendBack;
   /** Extra permission rules the operator allowed for this repo. Crane's deny list still wins. */
   allowedTools?: string[];
   /**

@@ -42,6 +42,10 @@ export function registerTaskDecisionRoutes(api: Hono, { store, actions }: RouteD
     const { note } = await optionalJsonObject<{ note?: string }>(c.req.raw);
     return c.json(payload(await actions.reject(c.req.param("id"), note)));
   });
+  api.post("/tasks/:id/send-back", async (c) => {
+    const { note } = await optionalJsonObject<{ note?: string }>(c.req.raw);
+    return c.json(payload(await actions.sendBack(c.req.param("id"), note)));
+  });
   api.post("/tasks/:id/cancel", (c) => c.json(payload(actions.cancel(c.req.param("id")))));
   api.post("/tasks/:id/retry", async (c) => {
     const body = await optionalJsonObject<{ driver?: string | null }>(c.req.raw);

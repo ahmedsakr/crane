@@ -65,6 +65,7 @@ export async function jobPayload(ctx: RunContext, driver: DriverName): Promise<J
     model: ctx.model, effort: ctx.effort, maxTurns: ctx.maxTurns, resumeSession: ctx.resumeSession, job: ctx.job,
     checks: ctx.checks, siblingTasks: ctx.siblingTasks ? [...ctx.siblingTasks] : undefined,
     prerequisites: ctx.prerequisites ? [...ctx.prerequisites] : undefined, postmortemPrompt: ctx.postmortemPrompt,
+    sendBack: ctx.sendBack,
     commandEvidence: ctx.commandEvidence ? [...ctx.commandEvidence] : undefined,
     priorRefusals: ctx.priorRefusals ? [...ctx.priorRefusals] : undefined,
     allowedTools: ctx.allowedTools, commandAccess: ctx.commandAccess, dependencyProblem: ctx.dependencyProblem,

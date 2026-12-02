@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { visualReviewPending, type Task } from "@crane/contracts";
 import { api } from "../../lib/api";
 import { UnmetAcceptance } from "./AcceptanceSection";
+import { SendBackSheet } from "./SendBackSheet";
 import type { TaskActions } from "./task-actions";
 import { decisionHeading, decisionText } from "./task-view";
 
@@ -12,6 +14,7 @@ export function DecisionBar({ task, main, mergeError, unmet, actions }: {
   unmet: number;
   actions: TaskActions;
 }) {
+  const [sending, setSending] = useState(false);
   if (task.status !== "needs_review") return null;
   const { busy, run } = actions;
   const { branch } = task;
@@ -27,6 +30,11 @@ export function DecisionBar({ task, main, mergeError, unmet, actions }: {
         <button className="btn btn-quiet" disabled={busy} onClick={() => run("reject", () => api.reject(task.id), "Declined")}>
           Decline
         </button>
+        {branch && task.autonomy !== "observe" && (
+          <button className="btn btn-quiet" disabled={busy} onClick={() => setSending(true)}>
+            Send back
+          </button>
+        )}
         {branch && (
           <button
             className="btn btn-quiet"
@@ -44,6 +52,7 @@ export function DecisionBar({ task, main, mergeError, unmet, actions }: {
           {branch ? "Approve and merge" : "Mark as reviewed"}
         </button>
       </div>
+      {sending && <SendBackSheet task={task} actions={actions} onClose={() => setSending(false)} />}
     </div>
   );
 }

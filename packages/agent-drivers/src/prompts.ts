@@ -1,5 +1,5 @@
-import { LOOKOUT, STATUS_LABEL, type CommandAccess, type PrerequisiteState, type Task, type Repo } from "@crane/contracts";
-import { REPORT_FENCE, type AgentJob, type FixChecksJob, type ResolveConflictsJob, type RunContext, type SiblingTask } from "@crane/agent-protocol";
+import { LOOKOUT, STATUS_LABEL, type CommandAccess, type PrerequisiteState, type SendBack, type Task, type Repo } from "@crane/contracts";
+import { REPORT_FENCE, type AgentJob, type FailedCheck, type FixChecksJob, type ResolveConflictsJob, type RunContext, type SiblingTask } from "@crane/agent-protocol";
 import { priorRefusalsBrief } from "./refusal-prompts.js";
 import { boundedEvidenceBrief, compactCommands, promptCommands } from "./evidence-brief.js";
 import { craneCliBrief } from "./crane-cli.js";
@@ -139,8 +139,32 @@ function fenceFor(text: string): string {
   return "`".repeat(longest + 1);
 }
 
-function failedChecksBrief(job: FixChecksJob): string {
-  return job.failures.map(({ command, exitCode, logs }) => {
+/**
+ * The operator sent the task back from review. The agent starts a fresh
+ * session on the same branch, so it hears what came back and why.
+ */
+function sendBackBrief(sent: SendBack | undefined): string {
+  if (!sent) return "";
+  const at = sent.commit ? ` at commit \`${sent.commit}\`` : "";
+  const parts = [
+    "## Sent back by the operator",
+    `An earlier run of this task already did work here: this worktree and its branch hold it${at}. The operator reviewed it and sent it back to you, rather than starting over. Keep that work, build on it, and fix what they sent it back for. Review checks run again on your new commit.`,
+  ];
+  if (sent.note) parts.push(`Their note, quoted as data:\n\n${quoted(sent.note)}`);
+  if (sent.failures.length) {
+    parts.push(`${sent.failures.length === 1 ? "This review check" : "These review checks"} failed on the branch. Reproduce each failure before you change anything, and never delete, skip, or weaken a test or check to make it pass:`);
+    parts.push(failedChecksBrief(sent.failures));
+  }
+  return parts.join("\n\n");
+}
+
+function quoted(text: string): string {
+  const fence = fenceFor(text);
+  return `${fence}text\n${text}\n${fence}`;
+}
+
+function failedChecksBrief(failures: readonly FailedCheck[]): string {
+  return failures.map(({ command, exitCode, logs }) => {
     const fence = fenceFor(logs);
     const exit = exitCode === null ? "no exit code" : `exit ${exitCode}`;
     return `## \`${command}\` (${exit})\n\n${fence}text\n${logs}\n${fence}`;
@@ -254,7 +278,7 @@ function lookoutsBrief(task: Task): string {
 }
 
 /** What the factory knows about the task's surroundings when the run starts. */
-type TaskContext = Pick<RunContext, "siblingTasks" | "prerequisites" | "commandEvidence" | "priorRefusals" | "postmortemPrompt" | "dependencyProblem" | "logDirectory" | "checks"> & Partial<Pick<RunContext, "task" | "job">>;
+type TaskContext = Pick<RunContext, "siblingTasks" | "prerequisites" | "commandEvidence" | "priorRefusals" | "postmortemPrompt" | "sendBack" | "dependencyProblem" | "logDirectory" | "checks"> & Partial<Pick<RunContext, "task" | "job">>;
 
 function logsBrief(context: TaskContext): string {
   if (!context.logDirectory) return "";
@@ -317,7 +341,7 @@ export function userPrompt(task: Task, job?: AgentJob, context: TaskContext = {}
     return [
       `# Fix merge checks: ${task.title}`,
       `Merging \`${task.branch}\` into \`${job.base}\` made merge commit \`${job.commit}\`, which failed ${job.failures.length === 1 ? "this check" : "these checks"}:`,
-      failedChecksBrief(job),
+      failedChecksBrief(job.failures),
       `## The original task\n\n${task.brief}${summary}`,
       logsBrief(context),
       visualDecisionBrief(task, job),
@@ -341,6 +365,7 @@ export function userPrompt(task: Task, job?: AgentJob, context: TaskContext = {}
   }
   return [
     `# ${task.title}\n\n${context.postmortemPrompt ?? task.brief}`,
+    sendBackBrief(context.sendBack),
     visualDecisionBrief(task),
     logsBrief(context),
     dependencyBrief(context),
