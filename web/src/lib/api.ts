@@ -1,4 +1,10 @@
 import type {
+  AfterMergeChange,
+  AfterMergeEditor,
+  AfterMergeProposal,
+  AfterMergeRun,
+  AfterMergeStep,
+  AfterMergeView,
   Goal,
   GoalDetail,
   GoalListItem,
@@ -134,6 +140,9 @@ async function req<T>(path: string, init?: RequestInit & { json?: unknown }): Pr
 }
 
 const post = <T>(path: string, json: unknown = {}) => req<T>(path, { method: "POST", json });
+const repoAfterMergePath = (id: string) => `/repos/${encodeURIComponent(id)}/after-merge`;
+const afterMergeProposalPath = (id: string) => `/after-merge/proposals/${encodeURIComponent(id)}`;
+const afterMergeRunPath = (id: string) => `/after-merge/runs/${encodeURIComponent(id)}`;
 
 export const api = {
   /** Whether sign-in is required here, and who this device is signed in as. Answers without a session. */
@@ -209,6 +218,30 @@ export const api = {
   repoChecks: (id: string) => req<string[]>(`/repos/${id}/checks`),
   /** Replace the commands this repo's work must pass before review and merge. */
   configureChecks: (id: string, commands: string[]) => req<string[]>(`/repos/${id}/checks`, { method: "PUT", json: commands }),
+  repoAfterMerge: (id: string) => req<AfterMergeView>(repoAfterMergePath(id)),
+  setAfterMergeSteps: (id: string, steps: AfterMergeStep[]) =>
+    req<AfterMergeView>(`${repoAfterMergePath(id)}/steps`, { method: "PUT", json: { steps } }),
+  clearAfterMergeSteps: (id: string) => req<AfterMergeView>(`${repoAfterMergePath(id)}/steps`, { method: "DELETE" }),
+  setAfterMergeEnabled: (id: string, enabled: boolean) =>
+    req<AfterMergeView>(`${repoAfterMergePath(id)}/enabled`, { method: "PUT", json: { enabled } }),
+  discoverAfterMerge: (id: string, prompt: string, options: TaskRunOptions = {}) =>
+    post<AfterMergeProposal>(`${repoAfterMergePath(id)}/discover`, { ...options, prompt }),
+  repoAfterMergeRuns: (id: string) => req<AfterMergeRun[]>(`${repoAfterMergePath(id)}/runs`),
+  repoAfterMergeChanges: (id: string) => req<AfterMergeChange[]>(`${repoAfterMergePath(id)}/changes`),
+  grantAfterMergeEditor: (id: string, username: string) => post<AfterMergeEditor[]>(`${repoAfterMergePath(id)}/editors`, { username }),
+  revokeAfterMergeEditor: (id: string, username: string) =>
+    req<AfterMergeEditor[]>(`${repoAfterMergePath(id)}/editors/${encodeURIComponent(username)}`, { method: "DELETE" }),
+  afterMergeProposal: (id: string) => req<AfterMergeProposal>(afterMergeProposalPath(id)),
+  afterMergeFeedback: (id: string, revision: number, text: string) =>
+    post<AfterMergeProposal>(`${afterMergeProposalPath(id)}/feedback`, { revision, text }),
+  editAfterMergePlan: (id: string, revision: number, steps: AfterMergeStep[]) =>
+    req<AfterMergeProposal>(`${afterMergeProposalPath(id)}/plan`, { method: "PUT", json: { revision, steps } }),
+  approveAfterMerge: (id: string, revision: number, options: { enable?: boolean; steps?: AfterMergeStep[] } = {}) =>
+    post<AfterMergeView>(`${afterMergeProposalPath(id)}/approve`, { ...options, revision }),
+  discardAfterMergeProposal: (id: string) => post<AfterMergeProposal>(`${afterMergeProposalPath(id)}/discard`),
+  taskAfterMergeRuns: (id: string) => req<AfterMergeRun[]>(`/tasks/${encodeURIComponent(id)}/after-merge-runs`),
+  rerunAfterMerge: (id: string) => post<AfterMergeRun>(`${afterMergeRunPath(id)}/rerun`),
+  cancelAfterMergeRun: (id: string) => post<AfterMergeRun>(`${afterMergeRunPath(id)}/cancel`),
   /** Let agents in this repo use a command they were blocked from. Crane's deny list still wins. */
   allowTool: (repoId: string, rule: string, taskId?: string) => post<RepoTools>(`/repos/${repoId}/tools/allow`, { rule, taskId }),
   keepBlocked: (repoId: string, rule: string, taskId?: string) =>

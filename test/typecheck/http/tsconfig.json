@@ -1,6 +1,7 @@
 {
   "extends": "../../../tsconfig.checks.json",
   "files": [
+    "../../api-after-merge.test.ts",
     "../../api-auth.test.ts",
     "../../api-exposure.test.ts",
     "../../api-goals.test.ts",

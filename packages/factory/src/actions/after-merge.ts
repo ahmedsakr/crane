@@ -82,13 +82,13 @@ export class AfterMergeActions {
 
   private proposal(id: string): AfterMergeProposal {
     const proposal = typeof id === "string" ? this.store.afterMerge.get(id) : null;
-    if (!proposal) throw new Error(`No after-merge proposal ${String(id)}`);
+    if (!proposal) throw new AccessError(404, `No after-merge proposal ${String(id)}`);
     return proposal;
   }
 
   private run(id: string): AfterMergeRun {
     const run = typeof id === "string" ? this.store.afterMerge.getRun(id) : null;
-    if (!run) throw new Error(`No after-merge run ${String(id)}`);
+    if (!run) throw new AccessError(404, `No after-merge run ${String(id)}`);
     return run;
   }
 
@@ -128,10 +128,10 @@ export class AfterMergeActions {
   /** The proposal's creator or an editor: research again with the previous plan and all feedback. */
   sendFeedback(by: EventActor | null, proposalId: string, revision: unknown, feedback: unknown): AfterMergeProposal {
     const actor = needActor(by);
-    const text = checkAfterMergeText(feedback, "Give feedback");
     return this.atomically(() => {
       const proposal = this.proposal(proposalId);
       requireCreatorOrEditor(this.store, by, proposal);
+      const text = checkAfterMergeText(feedback, "Give feedback");
       if (proposal.revision !== revision) throw new Error(STALE_PROPOSAL);
       const repo = needRepo(this.store, proposal.repoId);
       const previous = this.store.getTask(proposal.researchTaskId);
@@ -160,10 +160,10 @@ export class AfterMergeActions {
 
   /** Editors only: save a reviewed proposal's steps as the repo's after-merge steps. */
   approve(by: EventActor | null, proposalId: string, revision: unknown, options: ApproveOptions = {}): AfterMergeView {
-    const enabled = checkBoolean(options.enable ?? true, "Turning the steps on");
     return this.atomically(() => {
       const proposal = this.proposal(proposalId);
       requireAfterMergeEditor(this.store, by, proposal.repoId);
+      const enabled = checkBoolean(options.enable ?? true, "Turning the steps on");
       if (proposal.revision !== revision) throw new Error(STALE_PROPOSAL);
       if (proposal.status !== "needs_review" || !proposal.plan) throw new Error(NOT_IN_REVIEW);
       const steps = options.steps === undefined ? proposal.plan.steps : validateAfterMergeSteps(options.steps);

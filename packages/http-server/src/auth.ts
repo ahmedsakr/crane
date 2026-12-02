@@ -11,8 +11,8 @@ import { isRunnerPath } from "./runner-auth.js";
 
 declare module "hono" {
   interface ContextVariableMap {
-    /** The signed-in operator and device. Unset while sign-in isn't required, and on the public routes. */
-    auth: Authenticated | undefined;
+    /** The signed-in operator and device, null when admitted without sign-in, unset on bypassed routes. */
+    auth: Authenticated | null | undefined;
   }
 }
 
@@ -132,8 +132,8 @@ export function requireSignIn(access: ApiAccess): MiddlewareHandler {
     if (isRunnerPath(c.req.path) || PUBLIC.has(`${c.req.method} ${c.req.path}`)) return next();
     const admission = admit(access, c);
     if (!admission.ok) return c.json({ error: admission.error, signIn: true }, 401);
-    if (!admission.auth) return next();
     c.set("auth", admission.auth);
+    if (!admission.auth) return next();
     return withActor(actorOf(admission.auth), next);
   };
 }
@@ -148,6 +148,12 @@ export function signedInActor(c: Context): EventActor {
   const auth = c.get("auth");
   if (!auth) throw new AccessError(401, SIGN_IN_FIRST);
   return actorOf(auth);
+}
+
+/** Anyone admitted on loopback without sign-in can already approve merges. */
+export function afterMergeActor(c: Context): EventActor {
+  if (c.get("auth") === null) return { kind: "host", name: "dashboard" };
+  return signedInActor(c);
 }
 
 /** Refusals about who is asking keep their status, with `Retry-After` when rate limited. Anything else is a 400. */
