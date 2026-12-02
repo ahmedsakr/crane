@@ -42,6 +42,7 @@
         "default",
         "^default",
         "checksDeclarations",
+        "{workspaceRoot}/test/api-after-merge.test.ts",
         "{workspaceRoot}/test/api-auth.test.ts",
         "{workspaceRoot}/test/api-exposure.test.ts",
         "{workspaceRoot}/test/api-goals.test.ts",

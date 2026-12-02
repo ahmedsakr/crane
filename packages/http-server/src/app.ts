@@ -13,6 +13,7 @@ import { registerTaskRoutes } from "./routes/tasks.js";
 import { registerTaskDecisionRoutes } from "./routes/task-decisions.js";
 import { registerGoalRoutes } from "./routes/goals.js";
 import { registerRepoRoutes } from "./routes/repos.js";
+import { registerAfterMergeRoutes } from "./routes/after-merge.js";
 import { registerCrewRoutes } from "./routes/crew.js";
 import { registerFactoryRoutes } from "./routes/factory.js";
 import { registerRunnerRoutes } from "./routes/runner.js";
@@ -22,7 +23,7 @@ import { requireRunner } from "./runner-auth.js";
 /** In registration order. Hono tries routes in this order, so `/tasks/queue` stays ahead of `/tasks/:id`. */
 const ROUTES: RegisterRoutes[] = [
   registerAuthRoutes, registerOperatorsRoutes, registerTaskRoutes, registerGoalRoutes, registerTaskDecisionRoutes,
-  registerRepoRoutes, registerCrewRoutes, registerFactoryRoutes, registerRunnerRoutes, registerRunnersRoutes,
+  registerRepoRoutes, registerAfterMergeRoutes, registerCrewRoutes, registerFactoryRoutes, registerRunnerRoutes, registerRunnersRoutes,
 ];
 
 export type AppOptions = AccessOptions;

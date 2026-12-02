@@ -202,9 +202,9 @@ const ALLOWED_MODULES: Record<string, string[]> = {
   // The streaming multipart reader only parses a request body; staging and returns go through OperatorActions.
   "server/multipart": ["*"],
   "server/security": ["*"],
-  // The session cookie, the gate's per-request check, and who a signed-in request acts as. Sessions change only
-  // through OperatorActions.
-  "server/auth": ["admit", "clearSessionCookie", "sessionToken", "setSessionCookie", "signedInActor"],
+  // Session cookies, the gate's per-request check, and actor lookup (including admitted loopback requests).
+  // Sessions change only through OperatorActions.
+  "server/auth": ["admit", "afterMergeActor", "clearSessionCookie", "sessionToken", "setSessionCookie", "signedInActor"],
   // The in-memory sign-in limiter, which counts failed attempts and never touches the store.
   "server/sign-in-limit": ["TooManyAttempts"],
 };
