@@ -4,6 +4,7 @@
     "../../acceptance-checks.test.ts",
     "../../access.test.ts",
     "../../after-merge-access.test.ts",
+    "../../after-merge-actions.test.ts",
     "../../after-merge-research.test.ts",
     "../../agent-logs.test.ts",
     "../../auto-mode.test.ts",
