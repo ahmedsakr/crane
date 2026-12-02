@@ -91,7 +91,7 @@ export const TEST_GROUPS: readonly TestGroup[] = [
   },
   {
     id: "cli", kind: "backend", projects: ["backend"],
-    suites: suites("cli-next-steps", "cli-operators", "cli", "setup", "start"),
+    suites: suites("cli-after-merge", "cli-next-steps", "cli-operators", "cli", "setup", "start"),
   },
   {
     id: "cli-http", kind: "integration", projects: ["backend", "@crane/http-server"],

@@ -48,6 +48,7 @@
         "{workspaceRoot}/test/attribution.test.ts",
         "{workspaceRoot}/test/auth-docs.test.ts",
         "{workspaceRoot}/test/auth-e2e.test.ts",
+        "{workspaceRoot}/test/cli-after-merge.test.ts",
         "{workspaceRoot}/test/cli-next-steps.test.ts",
         "{workspaceRoot}/test/cli-operators.test.ts",
         "{workspaceRoot}/test/cli.test.ts",

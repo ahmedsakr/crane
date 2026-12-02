@@ -3,6 +3,7 @@ import type { Command } from "commander";
 import pc from "picocolors";
 import type { CliContext } from "../context.js";
 import * as ui from "../ui.js";
+import { registerAfterMerge } from "./after-merge.js";
 import { collect } from "./shared.js";
 
 interface ChecksOptions {
@@ -26,6 +27,7 @@ export function registerRepos(program: Command, ctx: CliContext): void {
         ui.ok(`Connected ${pc.bold(r.name)}  ${ui.dim(`${r.path} · ${r.defaultBranch}`)}`);
         console.log(ui.hint(
           [`crane repos checks ${r.name} --set "npm test"`, "set what its work must pass"],
+          [`crane repos after-merge ${r.name} --discover "build and deploy"`, "propose what should run after merges"],
           [`crane do "investigate open maintenance work in ${r.name}"`, "a good first task"],
         ));
       } catch (err) {
@@ -40,6 +42,7 @@ export function registerRepos(program: Command, ctx: CliContext): void {
     .option("--clear", "remove every check, so work in this repo can't pass review or merge")
     .option("--json", "print the checks as JSON")
     .action((name: string, opts: ChecksOptions) => repoChecks(ctx, name, opts));
+  registerAfterMerge(repos, ctx);
   repos
     .command("remove")
     .alias("rm")

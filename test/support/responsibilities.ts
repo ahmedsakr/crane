@@ -69,13 +69,15 @@ function isStore(node: Node): boolean {
   return propertyName(node) === "store";
 }
 
-/** Every `<store>.name` member access, with its line. */
+/** Every store member access, including a qualified method on its after-merge domain. */
 function storeMembers(path: string, source: string): { name: string; line: number }[] {
   const found: { name: string; line: number }[] = [];
-  walk(parseSource(source, path).program, (node) => {
+  walk(parseSource(source, path).program, (node, parent) => {
     const name = propertyName(node);
     if (name && (node.type === "MemberExpression" || node.type === "OptionalMemberExpression") && isStore(node.object)) {
-      found.push({ name, line: node.loc?.start.line ?? 1 });
+      const method = parent && propertyName(parent);
+      const qualified = name === "afterMerge" && method && parent && "object" in parent && parent.object === node;
+      found.push({ name: qualified ? `afterMerge.${method}` : name, line: node.loc?.start.line ?? 1 });
     }
   });
   return found;
@@ -175,6 +177,12 @@ export const STORE_READS = new Set([
   "overview",
 ]);
 
+export const AFTER_MERGE_STORE_READS = new Set(["changes", "editors", "getRun", "listForRepo", "listForTask"]);
+
+function isStoreRead(name: string): boolean {
+  return STORE_READS.has(name) || (name.startsWith("afterMerge.") && AFTER_MERGE_STORE_READS.has(name.slice("afterMerge.".length)));
+}
+
 /** Store calls that change state outside `OperatorActions`, and why each is legitimate. */
 export const STORE_EXCEPTIONS: Record<string, string> = {
   syncGoals: "reconciles each goal's status with its tasks' before a goal read, as the factory loop does; it is idempotent and takes no operator input",
@@ -255,7 +263,7 @@ function importViolation(path: string, ref: Import): string | null {
  */
 export function stateChangeViolations(path: string, source: string): string[] {
   const calls = storeMembers(path, source)
-    .filter((member) => !STORE_READS.has(member.name) && !(member.name in STORE_EXCEPTIONS))
+    .filter((member) => !isStoreRead(member.name) && !(member.name in STORE_EXCEPTIONS))
     .map((member) => `${path}:${member.line} calls store.${member.name}; change state through OperatorActions`);
   const imports = importsIn(path, source).flatMap((ref) => importViolation(path, ref) ?? []);
   return [...calls, ...imports];
