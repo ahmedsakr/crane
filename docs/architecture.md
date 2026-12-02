@@ -82,7 +82,7 @@ When merge checks fail on a merge Crane built (only `failed` results, nothing `b
 
 `after-merge-research.ts` creates read-only discovery tasks whose reports carry an `afterMergePlan`. `store.afterMerge` reconciles the research result and persists proposals, per-repo settings and editor grants, actor snapshots in the change log, and run records. `actions.afterMerge` checks permissions through `after-merge-access.ts` and applies proposal decisions against the reviewed revision.
 
-After a merge lands, `merge-run.ts` queues the enabled steps for the landed commit. `after-merge-run.ts` runs at most one job per repo in a detached worktree under `$CRANE_HOME/after-merge` after dependency setup. Enqueueing supersedes older queued runs for the repo. The runner stops on the first failure, records capped and redacted step output, and marks leftover running jobs interrupted at startup without retrying them. Run results are linked to the merged task.
+After a merge lands, Crane records the merge and a snapshot of the enabled steps in the same transaction. The runner turns pending snapshots into run records before claiming work, including at startup. Enqueueing supersedes older queued runs for the repo. `after-merge-run.ts` runs at most one job per repo in a detached worktree under `$CRANE_HOME/after-merge` after dependency setup. The runner stops on the first failure, records capped and redacted step output, and marks leftover running jobs interrupted at startup without retrying them. Run results are linked to the merged task.
 
 ## Web and contracts
 

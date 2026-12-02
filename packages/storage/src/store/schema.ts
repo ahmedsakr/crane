@@ -206,6 +206,12 @@ CREATE TABLE IF NOT EXISTS after_merge_proposals (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS after_merge_proposals_repo ON after_merge_proposals(repo_id);
+CREATE TABLE IF NOT EXISTS after_merge_pending (
+  task_id TEXT PRIMARY KEY,
+  repo_id TEXT NOT NULL,
+  commit_sha TEXT NOT NULL,
+  planned_steps TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS after_merge_runs (
   id TEXT PRIMARY KEY,
   repo_id TEXT NOT NULL,

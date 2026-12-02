@@ -25,6 +25,7 @@ type RunData = Pick<ClaimedAfterMergeRun, "plannedSteps" | "steps" | "error">;
 type LastRun = NonNullable<Overview["repos"][number]["afterMerge"]["lastRun"]>;
 type RunRow = LastRun & Pick<AfterMergeRun, "repoId" | "commit" | "queuedAt" | "startedAt"> & { data: string };
 type JsonRow = { data: string };
+type PendingRun = Pick<AfterMergeRun, "repoId" | "taskId" | "commit"> & { plannedSteps: string };
 
 const RUN_COLUMNS = `id, repo_id AS repoId, task_id AS taskId, commit_sha AS "commit", status,
   queued_at AS queuedAt, started_at AS startedAt, finished_at AS finishedAt, data`;
@@ -68,7 +69,7 @@ function logTail(logs: string, bytes: number): string {
 }
 
 export class AfterMergeStore {
-  constructor(private readonly store: Pick<Store, "db" | "getTask">) {}
+  constructor(private readonly store: Pick<Store, "db" | "getTask" | "addEvent">) {}
 
   private get db() { return this.store.db; }
 
@@ -203,21 +204,50 @@ export class AfterMergeStore {
     return this.updateProposal(id, revision, (proposal) => { proposal.status = "discarded"; });
   }
 
+  /** Capture the enabled plan inside the transaction that records the merge. */
+  stage(repoId: string, taskId: string, commit: string): void {
+    const { enabled, steps } = this.config(repoId);
+    if (!enabled || !steps.length) return;
+    this.db.prepare("INSERT INTO after_merge_pending(task_id, repo_id, commit_sha, planned_steps) VALUES (?, ?, ?, ?)")
+      .run(taskId, repoId, commit, JSON.stringify(steps));
+  }
+
+  /** Called under the write lock before claiming work or adding a newer run. */
+  private materializePending(): void {
+    const pending = this.db.prepare(`SELECT task_id AS taskId, repo_id AS repoId, commit_sha AS "commit", planned_steps AS plannedSteps
+      FROM after_merge_pending ORDER BY rowid`).all() as PendingRun[];
+    for (const { repoId, taskId, commit, plannedSteps } of pending) {
+      this.insertRun(repoId, taskId, commit, JSON.parse(plannedSteps) as AfterMergeStep[]);
+      this.store.addEvent(taskId, "note", "After-merge steps queued");
+      this.db.prepare("DELETE FROM after_merge_pending WHERE task_id = ?").run(taskId);
+    }
+  }
+
+  reconcilePending(): void {
+    this.db.transaction(() => this.materializePending()).immediate();
+  }
+
   enqueue(repoId: string, taskId: string, commit: string, steps: AfterMergeStep[]): AfterMergeRun {
     return this.db.transaction(() => {
-      const run: AfterMergeRun = { id: shortId("am"), repoId, taskId, commit, status: "queued",
-        queuedAt: now(), startedAt: null, finishedAt: null, steps: [], error: null };
-      this.db.prepare("UPDATE after_merge_runs SET status = 'superseded', finished_at = ? WHERE repo_id = ? AND status = 'queued'")
-        .run(run.queuedAt, repoId);
-      const data: RunData = { plannedSteps: steps, steps: [], error: null };
-      this.db.prepare(`INSERT INTO after_merge_runs(id, repo_id, task_id, commit_sha, status, data, queued_at)
-        VALUES (?, ?, ?, ?, 'queued', ?, ?)`).run(run.id, repoId, taskId, commit, JSON.stringify(data), run.queuedAt);
-      return run;
+      this.materializePending();
+      return this.insertRun(repoId, taskId, commit, steps);
     }).immediate();
+  }
+
+  private insertRun(repoId: string, taskId: string, commit: string, steps: AfterMergeStep[]): AfterMergeRun {
+    const run: AfterMergeRun = { id: shortId("am"), repoId, taskId, commit, status: "queued",
+      queuedAt: now(), startedAt: null, finishedAt: null, steps: [], error: null };
+    this.db.prepare("UPDATE after_merge_runs SET status = 'superseded', finished_at = ? WHERE repo_id = ? AND status = 'queued'")
+      .run(run.queuedAt, repoId);
+    const data: RunData = { plannedSteps: steps, steps: [], error: null };
+    this.db.prepare(`INSERT INTO after_merge_runs(id, repo_id, task_id, commit_sha, status, data, queued_at)
+      VALUES (?, ?, ?, ?, 'queued', ?, ?)`).run(run.id, repoId, taskId, commit, JSON.stringify(data), run.queuedAt);
+    return run;
   }
 
   claimNext(): ClaimedAfterMergeRun | null {
     return this.db.transaction(() => {
+      this.materializePending();
       const row = this.db.prepare(`UPDATE after_merge_runs SET status = 'running', started_at = ? WHERE id = (
         SELECT queued.id FROM after_merge_runs AS queued WHERE queued.status = 'queued' AND NOT EXISTS (
           SELECT 1 FROM after_merge_runs AS active WHERE active.repo_id = queued.repo_id AND active.status = 'running'
