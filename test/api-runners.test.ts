@@ -217,7 +217,8 @@ test("runner API: multipart returns stream the bundle to disk in any part order 
   await checked(await call(app, "POST", claimPath, { headers: bearer(token) }), 200);
   const boundary = "----crane-test-boundary";
   // Bytes that look like the start of a delimiter, so chunk edges split near-matches.
-  const bundle = Buffer.concat([randomBytes(3 * 1024 * 1024 + 17), Buffer.from(`\r\n--${boundary.slice(0, -1)}`), randomBytes(99)]);
+  // The fixed "!" stops a random byte from completing it into a real delimiter.
+  const bundle = Buffer.concat([randomBytes(3 * 1024 * 1024 + 17), Buffer.from(`\r\n--${boundary.slice(0, -1)}!`), randomBytes(99)]);
   const raw = multipart(boundary, [{ name: "bundle", filename: "", data: bundle }, { name: "result", data: JSON.stringify({ outcome: "succeeded" }) }]);
   const headers = { ...bearer(token), "content-type": `multipart/form-data; boundary="${boundary}"` };
   const response = await app.request(`/api/runner/jobs/${id}/result`, { method: "POST", headers, body: chunked(raw, 4093), duplex: "half" } as RequestInit);
