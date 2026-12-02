@@ -1,4 +1,5 @@
 /** Dashboard analytics and aggregate HTTP response shapes. */
+import type { AfterMergeProposal, AfterMergeRun } from "./after-merge.js";
 import type { Agent } from "./crew.js";
 import type { BlockedTool, TaskEvent } from "./events.js";
 import type { GoalSummary } from "./goals.js";
@@ -95,7 +96,16 @@ export interface Overview {
   agents: Agent[];
   /** Registered container lanes, with their connection and job state. */
   runners: (RunnerSummary & { label: string })[];
-  repos: (Repo & { openTasks: number; tools: RepoTools })[];
+  repos: (Repo & {
+    openTasks: number;
+    tools: RepoTools;
+    afterMerge?: {
+      enabled: boolean;
+      steps: number;
+      lastRun: Pick<AfterMergeRun, "id" | "status" | "taskId" | "finishedAt"> | null;
+      proposal: Pick<AfterMergeProposal, "id" | "status"> | null;
+    };
+  })[];
   /** Commands agents keep getting refused, in more than one task, that the operator hasn't decided on yet. */
   blocked: BlockedTool[];
 }

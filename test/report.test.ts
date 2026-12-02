@@ -2,6 +2,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseReport } from "@crane/agent-protocol";
 
+test("report: preserves unvalidated after-merge research only when supplied", () => {
+  const parse = (raw: object) => parseReport(`\`\`\`crane-report\n${JSON.stringify(raw)}\n\`\`\``);
+  const goalPlan = { tasks: [] };
+  const afterMergePlan = { steps: [], extra: "Keep the raw research for validation" };
+  assert.deepEqual(parse({ goalPlan, afterMergePlan }).afterMergePlan, afterMergePlan);
+  assert.deepEqual(parse({ goalPlan, afterMergePlan }).goalPlan, goalPlan);
+  assert.equal(parse({ afterMergePlan: null }).afterMergePlan, null);
+  assert.equal(Object.hasOwn(parse({ goalPlan }), "afterMergePlan"), false);
+});
+
 test("report: malformed or missing JSON preserves the plain-text summary", () => {
   for (const suffix of ["", "```crane-report\n{broken}\n```", "```crane-report\nnull\n```", "```crane-report\n{\"summary\":\"unfinished\"}"]) {
     assert.deepEqual(parseReport(`Work stopped before validation.\n\n${suffix}`), {
