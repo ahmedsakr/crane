@@ -270,7 +270,7 @@ agent CLIs or listen on ports.
 | --- | --- |
 | Permission rules and deny list | `node --import tsx test/agent-policy.test.ts` |
 | Agent report parsing | `node --import tsx test/report.test.ts` |
-| Source, package and responsibility boundaries | `node --import tsx test/boundaries.test.ts` |
+| Source, package and responsibility boundaries (always select for changes to HTTP routes, CLI commands or `OperatorActions`: it checks which `Store` reads they may call, since some reads persist reconciliation) | `node --import tsx test/boundaries.test.ts` |
 | Code-shape limits | `node --import tsx test/code-shape.test.ts` |
 | Configured checks and factory-owned evidence | `node --import tsx test/checks.test.ts` |
 | Token pricing and cost ledger | `node --import tsx test/codex-costs.test.ts` |
