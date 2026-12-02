@@ -192,17 +192,18 @@ test("cli: filtered show --json keeps validation logs small", async (t) => {
   const noise = "verbose test output\n".repeat(16_000);
   const counts = "# tests 106\nℹ pass 106\n# fail 0";
   const failedLog = `${noise}\nError: assertion failed`;
+  const blockedLog = `${noise}\nCheck unavailable`;
   const validation: ValidationRun[] = [
     { phase: "review", commit: "a".repeat(40), command: "npm test", status: "passed", exitCode: 0, logs: noise + counts, durationMs: 1 },
     { phase: "merge", commit: "b".repeat(40), command: "npm test", status: "failed", exitCode: 1, logs: failedLog, durationMs: 2 },
-    { phase: "merge", commit: "b".repeat(40), command: "npm test", status: "blocked", exitCode: null, logs: "Check unavailable", durationMs: 3 },
+    { phase: "merge", commit: "b".repeat(40), command: "npm test", status: "blocked", exitCode: null, logs: blockedLog, durationMs: 3 },
   ];
   store.updateTask(id, { report: { summary: "Checked", findings: [], changedFiles: [], validation } });
 
   const expected = [
     { ...validation[0], logs: counts },
     { ...validation[1], logs: `[${failedLog.length - 3000} earlier characters omitted]\n${failedLog.slice(-3000)}` },
-    validation[2],
+    { ...validation[2], logs: `[${blockedLog.length - 3000} earlier characters omitted]\n${blockedLog.slice(-3000)}` },
   ];
   const cases = [["--type", "error"], ["--since", "0"], ["--tail", "0"], ["--compact"]];
   for (const flags of cases) {
@@ -216,7 +217,9 @@ test("cli: filtered show --json keeps validation logs small", async (t) => {
 
   const full = await crane(store, "show", id, "--json", "--type", "error", "--check-logs");
   assert.equal(full.code, 0, full.err);
-  assert.deepEqual(JSON.parse(full.out).task.report.validation, validation);
+  const record = JSON.parse(full.out);
+  assert.deepEqual(record.task.report.validation, validation);
+  assert.deepEqual(record.events, [error]);
 });
 
 test("cli: show --compact emits one bounded line per event in text and JSON", async (t) => {
