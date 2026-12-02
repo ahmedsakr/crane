@@ -37,6 +37,7 @@
         "default",
         "^default",
         "checksDeclarations",
+        "{workspaceRoot}/test/after-merge-store.test.ts",
         "{workspaceRoot}/test/backend-runtime.test.ts",
         "{workspaceRoot}/test/checks.test.ts",
         "{workspaceRoot}/test/codex-costs.test.ts",
