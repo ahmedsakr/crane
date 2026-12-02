@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, realpathSync, rmSync, statSync } from "node:fs";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { RUNNER_LIMITS, type RunnerJob } from "@crane/contracts";
+import { RUNNER_LIMITS, errorMessage, type RunnerJob } from "@crane/contracts";
 import { git } from "@crane/backend-runtime";
 import { jobCommits, safeSegment, succeeds, type RepoCache } from "./repo-cache.js";
 
@@ -102,9 +102,13 @@ async function mergeWorktree(home: string, repo: string, job: RunnerJob): Promis
   await git(repo, "worktree", "add", "--force", "--quiet", "--detach", path, mergeStart(job));
   if (job.kind === "resolve_conflicts" && job.job?.kind === "resolve_conflicts" && job.job.phase !== "validate") {
     if (!job.tip) throw new Error("The factory didn't send the task branch to merge");
-    // Conflicts make git exit non-zero; the merge in progress is what matters.
-    await git(path, "merge", "--no-commit", "--no-ff", "--quiet", job.tip).catch(() => undefined);
-    if (!(await succeeds(path, ["rev-parse", "-q", "--verify", "MERGE_HEAD"]))) throw new Error("Couldn't recreate the merge the factory stopped on");
+    // Conflicts make git exit non-zero; the merge in progress is what matters. Git asks for an
+    // identity even for a merge it doesn't commit, and a container's user may have none set.
+    let failure: unknown = null;
+    await git(path, ...IDENTITY, "merge", "--no-commit", "--no-ff", "--quiet", job.tip).catch((err: unknown) => { failure = err; });
+    if (!(await succeeds(path, ["rev-parse", "-q", "--verify", "MERGE_HEAD"]))) {
+      throw new Error(`Couldn't recreate the merge the factory stopped on${failure ? `: ${errorMessage(failure).split("\n")[0]}` : ""}`);
+    }
   }
   return path;
 }
