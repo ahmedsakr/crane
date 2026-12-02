@@ -10,6 +10,7 @@
     "../../slab-chart.test.ts",
     "../../task-view.test.ts",
     "../../web-account.test.ts",
+    "../../web-after-merge.test.ts",
     "../../web-auth.test.ts",
     "../../web-blocks.test.ts",
     "../../web-command-access.test.ts",

@@ -39,6 +39,7 @@
         "{workspaceRoot}/test/slab-chart.test.ts",
         "{workspaceRoot}/test/task-view.test.ts",
         "{workspaceRoot}/test/web-account.test.ts",
+        "{workspaceRoot}/test/web-after-merge.test.ts",
         "{workspaceRoot}/test/web-auth.test.ts",
         "{workspaceRoot}/test/web-blocks.test.ts",
         "{workspaceRoot}/test/web-command-access.test.ts",

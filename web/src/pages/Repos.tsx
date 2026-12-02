@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useApp } from "../lib/app-context";
+import { AfterMergeSheet } from "./repos/AfterMergeSheet";
 import { ChecksSheet } from "./repos/ChecksSheet";
 import { CommandsSheet } from "./repos/CommandsSheet";
 import { ConnectRepoForm } from "./repos/ConnectRepoForm";
@@ -30,6 +31,7 @@ export function Repos() {
         ))}
       </ul>
       {sheet?.kind === "checks" && <ChecksSheet repo={sheet.repo} onClose={close} />}
+      {sheet?.kind === "after-merge" && <AfterMergeSheet key={sheet.repo.id} repo={sheet.repo} onClose={close} />}
       {sheet?.kind === "commands" && (
         <CommandsSheet repo={sheet.repo} current={sheet.repo.tools.commands} onSaved={refresh} onClose={close} />
       )}

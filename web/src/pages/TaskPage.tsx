@@ -8,6 +8,7 @@ import { useApp } from "../lib/app-context";
 import { ChangeAgentSheet } from "../components/ChangeAgentSheet";
 import { StatusChip } from "../components/Status";
 import { AcceptanceSection } from "./task/AcceptanceSection";
+import { AfterMergeCard } from "./task/AfterMergeCard";
 import { BlockedSection } from "./task/BlockedSection";
 import { DecisionBar } from "./task/DecisionBar";
 import { FactsRail } from "./task/FactsRail";
@@ -75,6 +76,7 @@ function TaskRail({ detail, view, drivers, actions, onChangeAgent }: Omit<PagePa
       <RetryActions task={task} inGoal={!!goalId} drivers={drivers} usedDriver={view.usedDriver} onChangeAgent={onChangeAgent} actions={actions} />
       <MergeCard task={task} repo={repo} main={view.main} actions={actions} />
       <MergedCard merged={task.status === "merged"} merge={view.merge} main={view.main} />
+      {task.status === "merged" && <AfterMergeCard key={task.id} taskId={task.id} />}
     </aside>
   );
 }

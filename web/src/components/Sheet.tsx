@@ -20,7 +20,8 @@ function lockPageScroll(): () => void {
 /** Keeps Tab inside the panel by wrapping focus at its first and last items. */
 function trapTab(e: KeyboardEvent, panel: HTMLElement | null) {
   if (e.key !== "Tab" || !panel) return;
-  const items = panel.querySelectorAll<HTMLElement>(FOCUSABLE);
+  // Closed disclosures keep their descendants in the DOM but out of the tab order.
+  const items = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((item) => item.getClientRects().length > 0);
   const first = items[0];
   const last = items[items.length - 1];
   const active = document.activeElement;

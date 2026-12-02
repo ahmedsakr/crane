@@ -106,7 +106,7 @@ export const TEST_GROUPS: readonly TestGroup[] = [
     id: "web", kind: "web", projects: ["@crane/web"],
     suites: suites(
       "home-derived", "instruct-draft", "placement", "poll", "queue-reorder", "site",
-      "slab-chart", "task-view", "web-account", "web-auth", "web-blocks", "web-command-access",
+      "slab-chart", "task-view", "web-account", "web-after-merge", "web-auth", "web-blocks", "web-command-access",
       "web-crew", "web-operators", "web-pages", "web-scheduling",
     ),
   },

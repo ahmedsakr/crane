@@ -1,0 +1,78 @@
+.after-merge-home,
+.after-merge-run {
+  overflow-wrap: anywhere;
+}
+
+.after-merge-section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.after-merge-home p,
+.after-merge-home h4 {
+  margin: 0;
+}
+
+.after-merge-actions,
+.after-merge-switch,
+.after-merge-editors li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.after-merge-actions .card-title {
+  margin: 0 auto 0 0;
+}
+
+.after-merge-switch {
+  min-height: 32px;
+}
+
+.after-merge-steps {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-inline-start: 24px;
+}
+
+.after-merge-step-fields label {
+  margin-bottom: 8px;
+}
+
+.after-merge-step-fields input {
+  width: 100%;
+  min-width: 0;
+}
+
+.after-merge-editors li {
+  justify-content: space-between;
+}
+
+.after-merge-changes li + li {
+  margin-top: 8px;
+}
+
+.after-merge-error {
+  margin: 0;
+  padding: 8px 20px;
+  overflow-wrap: anywhere;
+}
+
+.after-merge-run {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.after-merge-run > button {
+  justify-self: start;
+}
+
+.after-merge-run pre {
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
