@@ -1,5 +1,6 @@
-import type { AfterMergeView, Repo } from "@crane/contracts";
+import { AFTER_MERGE_RUN_STATUS_LABEL, type AfterMergeView, type Repo } from "@crane/contracts";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { Sheet, SheetBody, SheetHead } from "../../components/Sheet";
 import { activeAfterMergeProposal, type AfterMergeMutation } from "../../lib/after-merge";
 import { api } from "../../lib/api";
@@ -12,6 +13,28 @@ import { AfterMergeDiscovery, EditAfterMergeSteps, SavedAfterMerge } from "./Aft
 
 const PERMISSION_NOTE = "Only admins and this repo's after-merge editors can change these";
 type Mode = "main" | "discover" | "edit";
+
+function RecentRuns({ repoId }: { repoId: string }) {
+  const { data, error } = usePoll(() => api.repoAfterMergeRuns(repoId), 5000, [repoId]);
+  if (error) return <p className="error-text" role="alert">{error}</p>;
+  if (!data) return <p role="status">Loading…</p>;
+  if (!data.length) return <p className="muted">No runs yet.</p>;
+  return <ul>
+    {data.map((run) => <li key={run.id}>
+      <Link to={`/tasks/${encodeURIComponent(run.taskId)}`} state={{ afterMergeRunId: run.id }}>
+        {AFTER_MERGE_RUN_STATUS_LABEL[run.status]} · {run.id}
+      </Link>
+    </li>)}
+  </ul>;
+}
+
+function AfterMergeRunList({ repoId }: { repoId: string }) {
+  const [open, setOpen] = useState(false);
+  return <details className="access-details" onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <summary>Recent runs</summary>
+    {open && <RecentRuns repoId={repoId} />}
+  </details>;
+}
 
 function AfterMergeHome({ view, busy, change, onOpen }: {
   view: AfterMergeView;
@@ -35,6 +58,7 @@ function AfterMergeHome({ view, busy, change, onOpen }: {
           onClick={() => onOpen("edit")}>Enter steps manually</button>}
       </div>
       <AfterMergeEditors {...{ view, busy, change }} />
+      <AfterMergeRunList repoId={config.repoId} />
     </div>
   </SheetBody>;
 }

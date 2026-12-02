@@ -277,6 +277,8 @@ export class Factory {
     try {
       this.storageMaintenance.tick();
       this.store.syncGoals();
+      // CLI and HTTP reruns can be queued independently of the merge runner.
+      this.afterMerge.poke();
       this.assignWork();
       this.tickError = null;
     } catch (err) {

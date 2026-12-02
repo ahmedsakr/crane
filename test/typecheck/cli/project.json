@@ -45,6 +45,7 @@
         "default",
         "^default",
         "checksDeclarations",
+        "{workspaceRoot}/test/after-merge-integration.test.ts",
         "{workspaceRoot}/test/attribution.test.ts",
         "{workspaceRoot}/test/auth-docs.test.ts",
         "{workspaceRoot}/test/auth-e2e.test.ts",

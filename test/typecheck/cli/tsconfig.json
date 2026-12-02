@@ -1,6 +1,7 @@
 {
   "extends": "../../../tsconfig.checks.json",
   "files": [
+    "../../after-merge-integration.test.ts",
     "../../attribution.test.ts",
     "../../auth-docs.test.ts",
     "../../auth-e2e.test.ts",

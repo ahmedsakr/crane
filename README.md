@@ -267,10 +267,10 @@ Crane checks out the merged commit in a scratch detached worktree under `$CRANE_
 | What you want to do | Dashboard | CLI |
 | --- | --- | --- |
 | Discover and review steps | **Repos** → **After merge** | `crane repos after-merge <repo> --discover "<prompt>"`, then `crane repos after-merge <repo>` |
-| Give feedback, edit, approve, or discard | Proposal in **After merge**, with **Save and turn on** to approve | `crane repos after-merge <repo>` with `--feedback "<text>"`, `--edit-step "1=<command>"`, `--approve` (optionally with `--no-enable`), or `--discard` |
+| Give feedback, edit, approve, or discard | Proposal in **After merge**, with **Edit proposed steps**, **Save and turn on**, or **Save with steps off** | `crane repos after-merge <repo>` with `--feedback "<text>"`, `--edit-step "1=<command>"`, `--approve` (optionally with `--no-enable`), or `--discard` |
 | Manage saved steps | Saved steps in **After merge** | `crane repos after-merge <repo>` with repeatable `--set "<command>"`, `--on`, `--off`, or `--clear` |
 | Manage editors or see changes | **After-merge editors** and **Recent changes** in the repo's **After merge** sheet | `crane repos after-merge-editors <repo>` with optional `--grant <username>` or `--revoke <username>`, and `crane repos after-merge-changes <repo>` |
-| Inspect or manage runs | **After merge** on the merged task | `crane show <task>` (add `--events` for step logs), or `crane repos after-merge-runs <repo>` with optional `rerun <runId>` or `cancel <runId>` |
+| Inspect or manage runs | **Recent runs** in the repo's **After merge** sheet opens the merged task's **After merge** card. Expand **Previous runs** for earlier results and actions. | `crane show <task>` (add `--events` for step logs), or `crane repos after-merge-runs <repo>` with optional `rerun <runId>` or `cancel <runId>` |
 
 ## The CLI
 

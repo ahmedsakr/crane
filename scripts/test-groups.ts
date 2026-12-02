@@ -95,7 +95,7 @@ export const TEST_GROUPS: readonly TestGroup[] = [
   },
   {
     id: "cli-http", kind: "integration", projects: ["backend", "@crane/http-server"],
-    suites: suites("attribution", "auth-docs", "auth-e2e", "serve-address", "serve", "tls-socket", "tls"),
+    suites: suites("after-merge-integration", "attribution", "auth-docs", "auth-e2e", "serve-address", "serve", "tls-socket", "tls"),
   },
   {
     id: "runner-http", kind: "integration", projects: ["@crane/runner", "@crane/http-server", "backend"],
@@ -137,7 +137,7 @@ export const TEST_GROUPS: readonly TestGroup[] = [
 export const AUDITED_FILESYSTEM = new Set([
   // Disposable repo, home, database, install, process or server fixtures.
   ...suites(
-    "acceptance-checks", "after-merge-run", "after-merge-store", "agent-logs", "api-exposure", "api-runners", "attribution", "auto-mode", "cli", "codex-costs",
+    "acceptance-checks", "after-merge-integration", "after-merge-run", "after-merge-store", "agent-logs", "api-exposure", "api-runners", "attribution", "auto-mode", "cli", "codex-costs",
     "command-access", "command-evidence", "command-guard-driver", "costs", "crew-schedules", "decision-races",
     "deps", "deps-copy", "drivers", "fixtures", "follow-up", "goals", "limits", "live-diff", "lookouts",
     "merge", "merge-fetch-retry", "merge-fixes", "overview", "postmortem", "prerequisites", "process-trees",
