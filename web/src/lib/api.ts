@@ -197,6 +197,8 @@ export const api = {
   /** Start a queued task without the prerequisites that haven't landed, approving a reduced scope. */
   waivePrerequisites: (id: string, note?: string) => post<Task>(`/tasks/${id}/waive-prerequisites`, { note }),
   reject: (id: string, note?: string) => post<Task>(`/tasks/${id}/reject`, { note }),
+  /** Send a task in review back to its agent on the same branch, with a note and its failed review checks. */
+  sendBack: (id: string, note?: string) => post<Task>(`/tasks/${id}/send-back`, { note }),
   cancel: (id: string) => post<Task>(`/tasks/${id}/cancel`),
   /** Run it again as a new task, on the same agent unless `driver` names another. */
   retry: (id: string, driver?: string) => post<Task>(`/tasks/${id}/retry`, driver ? { driver } : {}),

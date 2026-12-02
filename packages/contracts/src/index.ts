@@ -2,6 +2,8 @@
 export { errorMessage } from "./errors.js";
 export { runCostLabel, runTokens } from "./run-labels.js";
 export { checkLogPreview, failureExcerpt, tapFailures } from "./check-logs.js";
+export { failedReviewChecks } from "./send-back.js";
+export type { SendBack, SendBackCheck } from "./send-back.js";
 export { GOAL_TASK_PHASES, goalProgress, goalTaskPhase, validateGoalPlan, goalWaves } from "./goals.js";
 export type { Goal, GoalTask, GoalTaskPhase, GoalPlan, GoalProgress, GoalDetail, GoalListItem, GoalSummary, NewGoal } from "./goals.js";
 export { nextCrewFire, validateCrewSchedule, crewScheduleLabel } from "./crew-schedules.js";

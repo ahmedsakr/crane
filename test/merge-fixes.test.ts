@@ -98,7 +98,8 @@ test("merge fixes: a repeated review failure on the task tip goes back without a
   for (let attempt = 0; attempt < 2; attempt++) {
     await assert.rejects(landTask({ ...req, fixChecks: async () => assert.fail("fixer was called") }), (error) => {
       assert.ok(error instanceof MergeError);
-      assert.match(error.message, /also failed in review on task branch commit/);
+      assert.match(error.message, /also failed in review on task branch commit \w+, so the merge didn't cause them/);
+      assert.match(error.message, /Send the task back to its agent to fix the branch/);
       assert.ok(error.message.includes(CHECK));
       return true;
     });

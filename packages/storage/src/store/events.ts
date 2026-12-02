@@ -1,4 +1,4 @@
-import type { CommandEvidence, EventType, TaskEvent } from "@crane/contracts";
+import type { CommandEvidence, EventType, SendBack, TaskEvent } from "@crane/contracts";
 import { actorSnapshot } from "@crane/backend-runtime";
 import type { Store } from "../store.js";
 import { toEvent, type Row } from "./rows.js";
@@ -35,6 +35,20 @@ export function priorRefusals(store: Store, taskId: string): TaskEvent[] {
   return (store.db.prepare(
     "SELECT * FROM events WHERE task_id = ? AND type = 'blocked' ORDER BY id DESC LIMIT 40",
   ).all(taskId) as Row[]).reverse().map(toEvent);
+}
+
+/**
+ * What the operator last sent the task back with, while it still applies: from
+ * the send-back until the task is next ready for review. Null otherwise.
+ */
+export function pendingSendBack(store: Store, taskId: string): SendBack | null {
+  const row = store.db.prepare(`
+    SELECT json_extract(data, '$.sendBack') AS sendBack FROM events
+    WHERE task_id = ? AND type = 'operator' AND json_extract(data, '$.sendBack') IS NOT NULL
+      AND id > COALESCE((SELECT MAX(id) FROM events WHERE task_id = ? AND type = 'status'
+        AND json_extract(data, '$.status') = 'needs_review'), 0)
+    ORDER BY id DESC LIMIT 1`).get(taskId, taskId) as { sendBack: string } | undefined;
+  return row ? JSON.parse(row.sendBack) as SendBack : null;
 }
 
 /** Latest lifecycle event per command, bounded for the next agent's prompt. */

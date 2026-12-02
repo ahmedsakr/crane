@@ -38,6 +38,8 @@ export function needTask(store: Store, id: string): Task {
 export type Decision = StatusTransition & {
   /** The operator event, written only by the caller that wins. */
   event: string;
+  /** Data recorded on the operator event. */
+  eventData?: Record<string, unknown>;
   /** What the task was doing that allowed the decision, for the loser's error, such as "waiting for review". */
   waiting: string;
 };
@@ -51,7 +53,7 @@ export type Decision = StatusTransition & {
  */
 export function claimDecision(store: Store, id: string, decision: Decision, also?: () => void) {
   store.transaction(() => {
-    store.addEvent(id, "operator", decision.event);
+    store.addEvent(id, "operator", decision.event, decision.eventData);
     if (!store.transitionStatus(id, decision)) {
       throw new Error(`Task ${id} isn't ${decision.waiting} any more. It's ${statusPhrase(needTask(store, id).status)}`);
     }

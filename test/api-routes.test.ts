@@ -92,6 +92,7 @@ const ROUTES = [
   "POST /api/tasks/:id/reject",
   "POST /api/tasks/:id/retry",
   "POST /api/tasks/:id/schedule",
+  "POST /api/tasks/:id/send-back",
   "POST /api/tasks/:id/visual-review",
   "POST /api/tasks/:id/waive-prerequisites",
   "PUT /api/goals/:id/plan",

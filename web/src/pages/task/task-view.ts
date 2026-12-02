@@ -1,5 +1,6 @@
 import {
   driverLabel,
+  failedReviewChecks,
   isScheduled,
   lastMergeOutcome,
   unmetAcceptance,
@@ -168,6 +169,16 @@ function nextStep(branch: string | null, mergeError: string | undefined, main: s
   if (mergeError) return `${mergeError.replace(/\.$/, "")}. Try again, approve only to merge it yourself, or decline.`;
   if (branch) return `Approving merges ${branch} into ${main} and pushes it. An agent resolves any conflicts. Declining throws it away.`;
   return "Act on a finding below, or mark this as reviewed.";
+}
+
+/**
+ * The review checks a send-back would include: those that failed on the
+ * newest commit review checks ran on. Crane decides from the branch head itself.
+ */
+export function sendBackChecks(task: Pick<Task, "report">): string[] {
+  const review = (task.report?.validation ?? []).filter((run) => run.phase === "review");
+  const newest = review[review.length - 1];
+  return newest ? failedReviewChecks(review, newest.commit).map((run) => run.command!) : [];
 }
 
 export function decisionText(input: { branch: string | null; mergeError: string | undefined; main: string; unmet: number }): string {

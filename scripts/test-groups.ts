@@ -58,7 +58,7 @@ export const TEST_GROUPS: readonly TestGroup[] = [
     id: "factory-agents", kind: "package", projects: ["@crane/factory"],
     suites: suites(
       "agent-logs", "auto-mode", "costs", "drivers", "guard-refusals", "limits",
-      "prompt-budget", "refusal-context", "restart", "task-context", "visual-review-prompts",
+      "prompt-budget", "refusal-context", "restart", "send-back", "task-context", "visual-review-prompts",
     ),
   },
   {
@@ -141,7 +141,7 @@ export const AUDITED_FILESYSTEM = new Set([
     "command-access", "command-evidence", "command-guard-driver", "costs", "crew-schedules", "decision-races",
     "deps", "deps-copy", "drivers", "fixtures", "follow-up", "goals", "limits", "live-diff", "lookouts",
     "merge", "merge-fetch-retry", "merge-fixes", "overview", "postmortem", "prerequisites", "process-trees",
-    "queue", "refusal-context", "remote-dispatch", "restart", "retention", "review-checkpoint", "runner", "runner-jobs", "scheduling", "screenshots", "serve",
+    "queue", "refusal-context", "remote-dispatch", "restart", "retention", "review-checkpoint", "runner", "runner-jobs", "scheduling", "screenshots", "send-back", "serve",
     "store-claims", "store-concurrency", "store-core", "store-runners", "task-context", "tls", "tls-socket", "visual-review",
     "whitespace-check", "worktree-base", "worktrees",
   ),

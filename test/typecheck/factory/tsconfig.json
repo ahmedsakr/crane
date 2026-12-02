@@ -33,6 +33,7 @@
     "../../runner-jobs.test.ts",
     "../../runner-lane.test.ts",
     "../../scheduling.test.ts",
+    "../../send-back.test.ts",
     "../../storage-diagnostics.test.ts",
     "../../task-context.test.ts",
     "../../task-draft.test.ts",

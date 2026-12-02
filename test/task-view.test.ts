@@ -19,6 +19,7 @@ import {
   prerequisitesText,
   runOutcomeLabel,
   scheduleOrigin,
+  sendBackChecks,
   showsRuns,
   taskView,
   uniqueEvents,
@@ -137,6 +138,18 @@ test("capture instructions follow current authorization and the candidate decisi
   }
   assert.equal(visualCaptureLabel(makeTask({ branch: "crane/x", visualReview: { status: "not_required" } })), undefined);
   assert.equal(visualCaptureLabel(makeTask({ branch: null })), undefined);
+});
+
+test("send back: lists the review checks still failing on the newest reviewed commit", () => {
+  const run = (commit: string, command: string, status: "passed" | "failed", phase: "review" | "merge" = "review") =>
+    ({ phase, commit, command, status, exitCode: status === "failed" ? 1 : 0, logs: "", durationMs: 1 });
+  const report = (validation: ReturnType<typeof run>[]) => ({ report: { summary: "", findings: [], changedFiles: [], validation } });
+  assert.deepEqual(sendBackChecks({ report: null }), []);
+  assert.deepEqual(sendBackChecks(report([run("a", "npm test", "failed"), run("b", "npm run typecheck", "failed"), run("b", "npm test", "failed")])),
+    ["npm run typecheck", "npm test"], "only the newest commit counts");
+  assert.deepEqual(sendBackChecks(report([run("b", "npm test", "failed"), run("b", "npm test", "passed")])), [], "a later pass clears it");
+  assert.deepEqual(sendBackChecks(report([run("b", "npm test", "failed"), run("c", "npm test", "failed", "merge")])), ["npm test"],
+    "merge runs don't move the reviewed commit");
 });
 
 test("decision copy: a merge failure outranks the branch, and unmet criteria come first", () => {

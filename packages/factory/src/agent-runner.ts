@@ -57,6 +57,7 @@ async function runWithRetry(deps: AgentRunnerDeps, driver: AgentDriver, ctx: Run
         : undefined,
       prerequisites: !ctx.job && ctx.task.prerequisites.length ? store.prerequisiteStates(ctx.task) : undefined,
       postmortemPrompt: !ctx.job && ctx.task.postmortemOf ? store.postmortemPrompt(ctx.task.postmortemOf) : undefined,
+      sendBack: ctx.job ? undefined : store.pendingSendBack(ctx.task.id) ?? undefined,
     });
   };
   try {

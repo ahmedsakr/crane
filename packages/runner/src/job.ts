@@ -88,6 +88,7 @@ function runContext(job: RunnerJob, ws: Workspace, run: Run, extra: Pick<RunCont
     siblingTasks: job.siblingTasks,
     prerequisites: job.prerequisites,
     postmortemPrompt: job.postmortemPrompt,
+    sendBack: job.sendBack,
     allowedTools: job.allowedTools,
     commandAccess: job.commandAccess,
     maxTurns: job.maxTurns,

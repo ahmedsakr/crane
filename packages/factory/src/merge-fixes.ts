@@ -1,4 +1,4 @@
-import { failureExcerpt, type ValidationRun } from "@crane/contracts";
+import { failedReviewChecks, failureExcerpt, type ValidationRun } from "@crane/contracts";
 import type { FailedCheck } from "@crane/agent-protocol";
 import { resolutionRef, saveResolution } from "./merge-conflicts.js";
 import { g, identity, isAncestor, revParse, succeeds } from "./merge-git.js";
@@ -38,7 +38,7 @@ export async function fixFailedChecks(req: MergeRequest, merge: FailedMerge, fai
   const { commit, base, branchSha } = merge;
   const reviewFailures = failedInReview(req.task.report?.validation ?? [], branchSha, failed);
   if (reviewFailures.length) {
-    throw new MergeError(`Merge checks failed. These checks also failed in review on task branch commit ${branchSha.slice(0, 7)}: ${reviewFailures.join(", ")}. Fix the task branch before approving again.`);
+    throw new MergeError(`Merge checks failed. These checks also failed in review on task branch commit ${branchSha.slice(0, 7)}, so the merge didn't cause them: ${reviewFailures.join(", ")}. Send the task back to its agent to fix the branch, then approve again.`);
   }
   const failures: FailedCheck[] = failed.map((r) => ({ command: r.command!, exitCode: r.exitCode, logs: failureExcerpt(r.logs) }));
   const commands = failures.map((f) => f.command);
@@ -64,11 +64,8 @@ export async function fixFailedChecks(req: MergeRequest, merge: FailedMerge, fai
 
 /** Match each failed merge command against its latest review result on this branch tip. */
 function failedInReview(runs: ValidationRun[], branchSha: string, failed: ValidationRun[]): string[] {
-  const latest = new Map<string, ValidationRun["status"]>();
-  for (const run of runs) {
-    if (run.phase === "review" && run.commit === branchSha && run.command) latest.set(run.command, run.status);
-  }
-  return [...new Set(failed.flatMap(({ command }) => command && latest.get(command) === "failed" ? [command] : []))];
+  const inReview = new Set(failedReviewChecks(runs, branchSha).map((run) => run.command));
+  return [...new Set(failed.flatMap(({ command }) => command && inReview.has(command) ? [command] : []))];
 }
 
 /** Run the fixer, putting the worktree back on the merge commit if it fails or is stopped. */
