@@ -5,6 +5,7 @@
     "../../access.test.ts",
     "../../agent-logs.test.ts",
     "../../auto-mode.test.ts",
+    "../../command-process.test.ts",
     "../../completion.test.ts",
     "../../costs.test.ts",
     "../../crew-schedules.test.ts",
