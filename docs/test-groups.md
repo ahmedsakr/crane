@@ -13,21 +13,21 @@ once. Group ids are stable interfaces for `scripts/tasks.ts`:
 | `package-contracts` | Shared labels and pure contract helpers |
 | `package-agent-protocol` | Report parsing; protocol and contracts |
 | `package-agent-policy` | Permission rules; policy and contracts |
-| `package-agent-drivers` | Driver streams, hooks, process helpers and protocol parity |
+| `package-agent-drivers` | Driver streams, hooks, process helpers, protocol parity and simulated after-merge discovery |
 | `package-diagnostics` | Redaction and both consumers; diagnostics, drivers and worktree-deps |
 | `package-worktree-deps` | Dependency preparation, installation, copying and progress |
 | `backend-runtime` | Actor context and runtime helpers |
-| `storage` | Store persistence, indexes, claims, analytics and summaries |
-| `factory-actions` | Operator actions, goals, crew, queue, scheduling and retention settings |
+| `storage` | Store persistence, indexes, claims, analytics, summaries and after-merge state |
+| `factory-actions` | Operator actions, goals, crew, queue, scheduling, retention settings and after-merge access, actions and research |
 | `factory-agents` | Agent runs, drivers, cost, prompt budgets (`test/prompt-budget.test.ts`), evidence and restart |
-| `factory-execution` | Work and merge execution, checks, storage diagnostics and worktrees |
+| `factory-execution` | Work and merge execution, after-merge runs, checks, storage diagnostics and worktrees |
 | `storage-agent-evidence`, `storage-check-reports` | Stored command/cost evidence from drivers and check report evidence from the protocol |
 | `http` | Routes, authentication, exposure and sign-in limiting |
-| `http-factory` | Factory and storage behavior exercised through HTTP |
-| `cli` | Command registration, operator commands, setup and startup |
+| `http-factory` | Factory and storage behavior exercised through HTTP, including after-merge routes |
+| `cli` | Command registration, operator commands including after-merge, setup and startup |
 | `cli-http` | Attribution across CLI and HTTP, auth bootstrap, serving and TLS |
 | `runner-http` | A real container (`@crane/runner`) against the in-process API and RemoteDriver, and `crane runner start`'s token handling |
-| `web` | Pure web helpers and rendering, including browser scheduling behavior |
+| `web` | Pure web helpers and rendering, including browser scheduling and after-merge behavior |
 | `web-http`, `web-policy` | Client/server behavior for Home and operator APIs, and UI parity with command guard categories |
 | `architecture` | Repository-wide source shape, boundaries, export probes, manifests, graph and ownership scans |
 | `build` | Repository-wide build ordering, workspace links, dashboard staleness, screenshots and runner contracts |
