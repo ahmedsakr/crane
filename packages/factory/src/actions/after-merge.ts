@@ -31,6 +31,7 @@ import { resolveTaskRunner } from "./runners.js";
 export const STALE_PROPOSAL = "The after-merge proposal changed. Reload it before deciding";
 export const NOT_IN_REVIEW = "Only a proposal that needs review can be approved";
 export const NOTHING_TO_ENABLE = "Save after-merge steps before turning them on";
+const RECENT_HISTORY = 20;
 
 export interface ApproveOptions {
   /** Turn the saved steps on. Defaults to true. */
@@ -109,6 +110,29 @@ export class AfterMergeActions {
   /** No gate: anyone who can see the repo can see its steps and who may change them. */
   view(by: EventActor | null, repoId: string): AfterMergeView {
     return afterMergeView(this.store, by, repoId);
+  }
+
+  /** Reading a proposal reconciles completed research before returning it. */
+  getProposal(id: string): AfterMergeProposal {
+    return this.proposal(id);
+  }
+
+  listRepoRuns(repoId: string): AfterMergeRun[] {
+    const repo = this.store.getRepo(repoId);
+    if (!repo) throw new AccessError(404, "No such repo");
+    return this.store.afterMerge.listForRepo(repo.id, RECENT_HISTORY);
+  }
+
+  listChanges(repoId: string): AfterMergeChange[] {
+    const repo = this.store.getRepo(repoId);
+    if (!repo) throw new AccessError(404, "No such repo");
+    return this.store.afterMerge.changes(repo.id, RECENT_HISTORY);
+  }
+
+  listTaskRuns(taskId: string): AfterMergeRun[] {
+    const task = this.store.getTask(taskId);
+    if (!task) throw new AccessError(404, "No such task");
+    return this.store.afterMerge.listForTask(task.id);
   }
 
   /** Any operator: start read-only research that proposes commands for `prompt`. */
