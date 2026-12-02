@@ -40,7 +40,7 @@ function canManageEditors(store: Store, actor: EventActor | null): boolean {
 }
 
 /** Only who acted, so a later rename or removal doesn't change the record. */
-function snapshot(by: EventActor): EventActor {
+export function snapshot(by: EventActor): EventActor {
   return by.kind === "operator" ? { kind: "operator", id: by.id, name: by.name } : { kind: "host", name: by.name };
 }
 

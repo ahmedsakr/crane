@@ -45,6 +45,7 @@
         "{workspaceRoot}/test/acceptance-checks.test.ts",
         "{workspaceRoot}/test/access.test.ts",
         "{workspaceRoot}/test/after-merge-access.test.ts",
+        "{workspaceRoot}/test/after-merge-actions.test.ts",
         "{workspaceRoot}/test/after-merge-research.test.ts",
         "{workspaceRoot}/test/after-merge-run.test.ts",
         "{workspaceRoot}/test/agent-logs.test.ts",

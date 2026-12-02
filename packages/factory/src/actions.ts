@@ -26,13 +26,13 @@ import type {
 } from "@crane/contracts";
 import { withActor } from "@crane/backend-runtime";
 import { isRunnerOnline, runnerLabel } from "@crane/contracts";
-import type { RunnerRecord, Store } from "@crane/storage";
-import type { SessionListing } from "@crane/storage";
+import type { RunnerRecord, SessionListing, Store } from "@crane/storage";
 import type { PostmortemInput, TaskAgentInput } from "./action-inputs.js";
 import { generatePassword } from "./auth-crypto.js";
 import * as access from "./actions/access.js";
 import * as invites from "./actions/access-invites.js";
 import type { AccessDeps } from "./actions/access-rules.js";
+import { AfterMergeActions } from "./actions/after-merge.js";
 import * as sessions from "./actions/access-sessions.js";
 import * as crew from "./actions/crew.js";
 import * as drivers from "./actions/drivers.js";
@@ -68,9 +68,11 @@ export type { StagedBundle } from "./remote/incoming.js";
  */
 export class OperatorActions {
   private readonly access: AccessDeps;
+  readonly afterMerge: AfterMergeActions;
 
   constructor(private store: Store, clock: () => number = Date.now) {
     this.access = { store, now: clock };
+    this.afterMerge = new AfterMergeActions(this.access);
   }
 
   // Goals

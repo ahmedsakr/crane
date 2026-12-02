@@ -126,6 +126,21 @@ export function checkDriverSettings(driver: DriverName, input: Partial<DriverSet
   return settings;
 }
 
+/** The longest after-merge prompt or feedback an operator can give. */
+export const MAX_AFTER_MERGE_TEXT = 4000;
+
+/** What should happen after each merge, or feedback on a proposal: trimmed, 1 to 4000 characters. */
+export function checkAfterMergeText(input: unknown, label: string): string {
+  const text = typeof input === "string" ? input.trim() : "";
+  if (!text || text.length > MAX_AFTER_MERGE_TEXT) throw new Error(`${label} in 1 to ${MAX_AFTER_MERGE_TEXT} characters`);
+  return text;
+}
+
+export function checkBoolean(input: unknown, label: string): boolean {
+  if (typeof input !== "boolean") throw new Error(`${label} must be true or false`);
+  return input;
+}
+
 /** The most prerequisites or acceptance criteria one task can have. */
 export const MAX_GATES = 20;
 
