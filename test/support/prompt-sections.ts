@@ -41,6 +41,17 @@ export const goalBoundaries: Boundary[] = [
   ["Goal plan format", 'In your final crane-report JSON'],
 ];
 
+export const afterMergeBoundaries: Boundary[] = [
+  ["Operator prompt", "What the operator wants"],
+  ["Discovery rules", "Discover the commands read-only"],
+  ["Execution rules", "How Crane runs the saved steps"],
+  ["Configured checks", "Repository checks Crane already runs"],
+  ["Previous plan", "Previous plan"],
+  ["Operator feedback", "Earlier operator feedback"],
+  ["Operator feedback", "New operator feedback"],
+  ["Plan format", 'In your final crane-report JSON'],
+];
+
 export function systemBoundaries(opts: PromptOptions, inspect = false): Boundary[] {
   return [
     ...Object.values(KIND_BRIEF).map((prefix): Boundary => ["Task kind", prefix]),

@@ -56,6 +56,7 @@
         "{workspaceRoot}/test/install-process.test.ts",
         "{workspaceRoot}/test/report.test.ts",
         "{workspaceRoot}/test/shared-helpers.test.ts",
+        "{workspaceRoot}/test/simulated-after-merge.test.ts",
         "{workspaceRoot}/test/simulated-refusals.test.ts",
         "{workspaceRoot}/test/support/claude-results.ts",
         "{workspaceRoot}/test/support/fake-agents.ts",

@@ -85,6 +85,8 @@ export interface AfterMergeView {
 
 export const AFTER_MERGE_LABEL = "After-merge steps";
 export const AFTER_MERGE_EDITORS_LABEL = "After-merge editors";
+/** First line of every after-merge discovery brief, which the simulated driver recognizes. */
+export const AFTER_MERGE_RESEARCH_HEADING = "Crane after-merge research";
 
 export const AFTER_MERGE_PROPOSAL_STATUS_LABEL = {
   researching: "Researching",
