@@ -256,6 +256,22 @@ Choose it under **Runs on** when creating a task or changing the agent of a queu
 
 Crane stores no agent credentials for container tasks: your Claude Code and Codex sign-ins stay on the container, and the factory keeps only a digest of the container's token. Only the agent runs there. Review checks, visual review, approval, merge checks and merging stay on the factory, and the factory accepts a container's commits only after checking them. Those checks still run the code the container returned, so register containers only for operators you trust to push a branch. An admin can require containers for every operator with **Require containers for operators** on the Crew page or `crane runners required on`, so the factory's own sign-ins are never used for operators' work.
 
+## After-merge steps
+
+Each repo can save one ordered set of commands to run after every successful merge while the steps are enabled. In the dashboard, open **Repos** and choose **After merge** for the repo. Describe the outcome you want, such as “build and deploy with the AWS CLI,” and choose **Discover**. A read-only research task proposes commands with their purposes, requirements, and risks. Review the proposal and send feedback to request another round of research. An editor can edit the commands and approve the proposal to save them. Approval turns the steps on by default, and an editor can also save them with execution off or enter commands directly.
+
+Anyone with access to Crane can suggest steps. The person who started a proposal can give feedback on it or discard it, and editors can do either on any proposal for that repo. The host, admins, and operators granted after-merge editor access for that repo can approve, edit, save, clear, or turn steps on or off. They can also rerun a finished run or cancel a queued one. Admins and the host can grant or revoke editor access. The repo's change log records configuration changes, grants and revocations, discards, reruns, and cancellations with who made them. Discovery and feedback are attributed on the research task. When the loopback dashboard allows access without sign-in because there are no operators, after-merge actions count as host actions.
+
+Crane checks out the merged commit in a scratch detached worktree under `$CRANE_HOME/after-merge`, installs dependencies, and runs the steps in the factory's environment with its credentials. Your checkout stays untouched. Steps run in order and stop at the first failure. Only one run per repo runs at a time. A newly queued run, including a manual rerun, supersedes older queued runs for that repo, which are skipped. Crane marks runs interrupted by a restart and leaves retries to an editor. A manual rerun uses the original commit and commands. See the **After merge** card on the merged task for results and capped, redacted step logs.
+
+| What you want to do | Dashboard | CLI |
+| --- | --- | --- |
+| Discover and review steps | **Repos** → **After merge** | `crane repos after-merge <repo> --discover "<prompt>"`, then `crane repos after-merge <repo>` |
+| Give feedback, edit, approve, or discard | Proposal in **After merge**, with **Save and turn on** to approve | `crane repos after-merge <repo>` with `--feedback "<text>"`, `--edit-step "1=<command>"`, `--approve` (optionally with `--no-enable`), or `--discard` |
+| Manage saved steps | Saved steps in **After merge** | `crane repos after-merge <repo>` with repeatable `--set "<command>"`, `--on`, `--off`, or `--clear` |
+| Manage editors or see changes | **After-merge editors** and **Recent changes** in the repo's **After merge** sheet | `crane repos after-merge-editors <repo>` with optional `--grant <username>` or `--revoke <username>`, and `crane repos after-merge-changes <repo>` |
+| Inspect or manage runs | **After merge** on the merged task | `crane show <task>` (add `--events` for step logs), or `crane repos after-merge-runs <repo>` with optional `rerun <runId>` or `cancel <runId>` |
+
 ## The CLI
 
 `crane` with no arguments shows the one screen you need: what needs you, what's in flight, and what to do next. Everything else is one command away.

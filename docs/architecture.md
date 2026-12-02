@@ -24,6 +24,8 @@ The CLI's `src/cli/program.ts` builds the command tree from one `register*` modu
 
 Keep the CLI and web UI at feature parity for operator actions. Adding an operator with a password (`crane operators add`), setting another operator's password directly (`crane operators reset-password --password-stdin|--generate`), turning sign-in off (`crane auth off`), and adding a container for another operator (`crane runners add --operator <username>`) are host-only by design (`requireHost` in `packages/factory/src/actions/access-rules.ts`). The dashboard uses invite and reset links for passwords, and operators register their own containers. Requiring containers (`crane runners required on|off`, **Require containers for operators** on the Crew page) is admin-only on both, and only a container's owner can route work to it.
 
+After-merge settings, discovery and proposal review, editor grants, change history, and run results and controls are available in the CLI and dashboard. Both use `actions.afterMerge` for mutations. The CLI acts as the host, and the after-merge HTTP routes treat requests admitted without sign-in as host requests.
+
 ## HTTP security and sign-in
 
 `packages/http-server/src/security.ts` runs first on every response: `secureResponses` adds the framing, referrer, sniffing and (over HTTPS) HSTS headers and decides the request's scheme, then `refuseUntrusted` checks Host and Origin, pinned to `--public-url` when one is set. `X-Forwarded-*` counts only with `--trust-proxy` and a loopback peer (`forwardedValue`). `crane serve` refuses to start exposed without an operator or an https public URL (`checkExposure`).
@@ -75,6 +77,12 @@ Conflict resolution has an editing run followed by a validation run. Between the
 When merge checks fail on a merge Crane built (only `failed` results, nothing `blocked`), `packages/factory/src/merge-fixes.ts` gives the merge agent one `fix_checks` run per candidate with the failed checks' log excerpts. The agent edits files only. Crane amends them into the merge commit, which keeps both parents, moves a conflict-resolution checkpoint along if one points at the merge, and gates and checks the fixed candidate from the start. A fix that changes nothing or still fails goes back to the operator; a fixer that fails or moves HEAD off the merge is reset to it. UI touched by a fix counts like UI changed while resolving conflicts.
 
 `finalizeCandidate` in `packages/factory/src/work-run.ts` writes `Task.reviewCheckpoint` together with the report (`packages/factory/src/review-checkpoint.ts`). A requeued task with a checkpoint whose candidate is unchanged goes straight to its review checks, without the agent. Passed results are reused only when the commit, tree, check list, verified dependencies, and environment hash all match; otherwise every check runs again, and a changed candidate goes back to the agent. Merge checks never read the checkpoint.
+
+### After-merge steps
+
+`after-merge-research.ts` creates read-only discovery tasks whose reports carry an `afterMergePlan`. `store.afterMerge` reconciles the research result and persists proposals, per-repo settings and editor grants, actor snapshots in the change log, and run records. `actions.afterMerge` checks permissions through `after-merge-access.ts` and applies proposal decisions against the reviewed revision.
+
+After a merge lands, `merge-run.ts` queues the enabled steps for the landed commit. `after-merge-run.ts` runs at most one job per repo in a detached worktree under `$CRANE_HOME/after-merge` after dependency setup. Enqueueing supersedes older queued runs for the repo. The runner stops on the first failure, records capped and redacted step output, and marks leftover running jobs interrupted at startup without retrying them. Run results are linked to the merged task.
 
 ## Web and contracts
 

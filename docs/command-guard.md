@@ -301,6 +301,8 @@ A task routed to a [Crane container](runners.md) runs the same `ClaudeCodeDriver
 
 The guard protects the container's machine from its own agents; it doesn't protect the factory from the container. Everything a container returns is untrusted and lands only through the factory's own code (`packages/factory/src/remote/`), which filters events, caps sizes, verifies bundles and accepts commits only as a fast-forward of what it sent. That code never runs what it receives, but the factory's review and merge checks then do: `npm test` and similar checks execute the returned code on the factory, with the factory's permissions and outside any agent guard. A container's owner, or a prompt injection that controls their agent, can therefore run code on the factory through its checks, just as a crew agent's commits can. Treat containers as trusted as the operators who own them, and review routed work before approving it.
 
+After-merge steps also execute merged code on the factory, including changes from container-routed work. Like review and merge checks, they run with the factory's credentials and outside the agent guard. Review the commands and the code they invoke before approving after-merge steps. [After-merge steps](../README.md#after-merge-steps)
+
 ## Investigate-only runs
 
 Investigate-only (`observe`) tasks run inside the **operator's checkout**, not an isolated task worktree. Most commands and auto mode therefore never apply to them as they do to write tasks. In `listed` repos these runs use the `default` permission mode, `READ_ONLY_TOOLS` plus operator rules, and explicit Edit/Write/MultiEdit/NotebookEdit denies alongside `ALWAYS_DENIED`. They run without a guard hook.

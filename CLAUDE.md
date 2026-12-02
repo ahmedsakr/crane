@@ -21,6 +21,7 @@ Full map: [docs/architecture.md](docs/architecture.md).
 - Operator actions: `packages/factory/src/actions.ts` (`OperatorActions`) is the single entry; the CLI (`src/cli/commands/`) and API (`packages/http-server/src/routes/`) read from `Store` and change state only through it ([actions](docs/architecture.md#operator-actions-cli-and-http-api)).
 - HTTP: `packages/http-server/` runs security headers, Host/Origin refusal and the sign-in gate before every route ([HTTP security](docs/architecture.md#http-security-and-sign-in)).
 - Orchestrator: `packages/factory/src/orchestrator.ts` with `work-run.ts`, `merge-run.ts`, `merge.ts` and the container lane ([orchestrator](docs/architecture.md#orchestrator-and-containers)).
+- After-merge steps live in `store.afterMerge`, `actions.afterMerge` (with `after-merge-access.ts`), `after-merge-run.ts` and `after-merge-research.ts`.
 - Agents: `@crane/agent-protocol` (driver contract and report parsing), `@crane/agent-policy` (deny list and rules), `@crane/agent-drivers` (drivers, prompts, guard hook, check handle) ([agent packages](docs/architecture.md#agent-packages)).
 - Worktrees, merges, conflict checkpoints, merge fixes and review checkpoints: [docs/architecture.md](docs/architecture.md#worktrees-merging-and-checkpoints).
 - Web: `web/` is React + Vite with no UI library, sharing types through `@crane/contracts`. Only `App.tsx` imports a page; pages don't import each other's pieces ([web](docs/architecture.md#web-and-contracts)).
