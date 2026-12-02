@@ -18,7 +18,7 @@ Crane is an autonomous software factory steered by a human operator. Agents run 
 Full map: [docs/architecture.md](docs/architecture.md).
 
 - Storage: `packages/storage/src/store.ts` is the single source of truth (SQLite). Domain queries live in `packages/storage/src/store/`; add a method there and a one-line delegate to `Store`. Only storage touches `store.db` ([storage](docs/architecture.md#storage)).
-- Operator actions: `packages/factory/src/actions.ts` (`OperatorActions`) is the single entry; the CLI (`src/cli/commands/`) and API (`packages/http-server/src/routes/`) read from `Store` and change state only through it ([actions](docs/architecture.md#operator-actions-cli-and-http-api)).
+- Operator actions: `packages/factory/src/actions.ts` (`OperatorActions`) is the single entry; the CLI (`src/cli/commands/`) and API (`packages/http-server/src/routes/`) read from `Store` and change state only through it ([actions](docs/architecture.md#operator-actions-cli-and-http-api)). Some `Store` read methods also persist reconciliation, so only the reads listed in `test/boundaries.test.ts` are allowed: when you touch routes, CLI commands or `OperatorActions`, run `node --import tsx test/boundaries.test.ts` before handing off.
 - HTTP: `packages/http-server/` runs security headers, Host/Origin refusal and the sign-in gate before every route ([HTTP security](docs/architecture.md#http-security-and-sign-in)).
 - Orchestrator: `packages/factory/src/orchestrator.ts` with `work-run.ts`, `merge-run.ts`, `merge.ts` and the container lane ([orchestrator](docs/architecture.md#orchestrator-and-containers)).
 - After-merge steps live in `store.afterMerge`, `actions.afterMerge` (with `after-merge-access.ts`), `after-merge-run.ts` and `after-merge-research.ts`.
