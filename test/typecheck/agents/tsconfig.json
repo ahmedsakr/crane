@@ -20,6 +20,7 @@
     "../../install-process.test.ts",
     "../../report.test.ts",
     "../../shared-helpers.test.ts",
+    "../../simulated-after-merge.test.ts",
     "../../simulated-refusals.test.ts"
   ]
 }

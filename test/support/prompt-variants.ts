@@ -3,10 +3,11 @@ import { Store } from "@crane/storage";
 import { codexPrompt } from "../../packages/agent-drivers/src/codex.js";
 import { craneCliCommand } from "../../packages/agent-drivers/src/crane-cli.js";
 import { resumePrompt, systemPrompt, userPrompt, type PromptOptions } from "../../packages/agent-drivers/src/prompts.js";
+import { afterMergeResearchTask } from "../../packages/factory/src/after-merge-research.js";
 import { goalResearchTask } from "../../packages/factory/src/goals.js";
 import { postmortemBrief, postmortemPrompt } from "../../packages/storage/src/postmortem.js";
 import { postmortemHistory, promptChecks, promptContext, promptRepo, promptTask } from "./prompt-fixtures.ts";
-import { briefSizes, goalBoundaries, resumeBoundaries, systemBoundaries, userBoundaries } from "./prompt-sections.ts";
+import { afterMergeBoundaries, briefSizes, goalBoundaries, resumeBoundaries, systemBoundaries, userBoundaries } from "./prompt-sections.ts";
 
 type BriefBoundaries = Parameters<typeof briefSizes>[2];
 type PromptSection = ReturnType<typeof section>;
@@ -76,6 +77,20 @@ function goalResearchBrief(): string {
   }
 }
 
+function afterMergeResearchBrief(): string {
+  const store = new Store(":memory:");
+  try {
+    const repo = store.addRepo(promptRepo);
+    store.setRepoChecks(repo.id, promptChecks);
+    return afterMergeResearchTask(store, repo, {
+      prompt: "Build the web app and deploy the bundle to S3 and CloudFront after each merge.",
+      research: { driver: "claude-code" },
+    }).brief;
+  } finally {
+    store.close();
+  }
+}
+
 export function promptVariants() {
   const ctx = promptContext();
   const observe = {
@@ -105,6 +120,7 @@ export function promptVariants() {
     "Codex resume": [section("Resume prompt", codexPrompt(ctx, "session-budget"), "Session recovery", resumeBoundaries({}))],
     "Post-mortem": claudeSections(postmortem),
     "Goal research": [section("Goal research brief", goalResearchBrief(), "Heading", goalBoundaries)],
+    "After-merge research": [section("After-merge research brief", afterMergeResearchBrief(), "Heading", afterMergeBoundaries)],
   };
 }
 

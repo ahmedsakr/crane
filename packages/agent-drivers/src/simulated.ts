@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import type { AgentDriver, RunContext, RunResult } from "@crane/agent-protocol";
-import type { BlockedCall, Finding, TaskKind } from "@crane/contracts";
+import { AFTER_MERGE_RESEARCH_HEADING, type BlockedCall, type Finding, type TaskKind } from "@crane/contracts";
 import { classifyToolCall, suggestRules, type GuardContext } from "@crane/agent-policy";
 
 const run = promisify(execFile);
@@ -31,22 +31,8 @@ export class SimulatedDriver implements AgentDriver {
   async run(ctx: RunContext): Promise<RunResult> {
     if (ctx.job?.kind === "resolve_conflicts") return this.resolve(ctx, ctx.job.files);
     if (ctx.job?.kind === "fix_checks") return this.lookAtFailedChecks(ctx, ctx.job.failures.map((f) => f.command));
-    if (ctx.task.autonomy === "observe" && ctx.task.brief.startsWith("Crane goal research\n")) {
-      ctx.emit("note", "Simulating goal research; no repository analysis or implementation has occurred.", { simulated: true });
-      await sleep(this.stepMs, ctx.signal);
-      return { report: { summary: "Simulated goal plan, for trying the workflow only.", findings: [], changedFiles: [],
-        completion: { status: "completed", reason: "Simulated planning complete", evidence: "Demo plan generated; no research performed" },
-        goalPlan: { summary: "Simulated delivery plan. Replace these demo tasks before real work.",
-          approach: "A demo refactoring task precedes two independent tasks; integration waits for both. No repository analysis was performed.",
-          improvements: ["Use a real research agent to identify repository-specific improvements."],
-          tasks: [
-            { key: "foundation", title: "Simulated foundation refactoring", dependsOn: [] },
-            { key: "feature", title: "Simulated feature implementation", dependsOn: ["foundation"] },
-            { key: "support", title: "Simulated supporting work", dependsOn: ["foundation"] },
-            { key: "integration", title: "Simulated integration", dependsOn: ["feature", "support"] },
-          ].map((t) => ({ ...t, brief: "This is a simulated task for demonstrating goal orchestration. Write only a simulated note.",
-            driver: "simulated", model: null, effort: null, rationale: "Simulated agent chosen for a demo, with no model or effort.", acceptance: ["Simulated note written"] })) } } };
-    }
+    if (ctx.task.autonomy === "observe" && ctx.task.brief.startsWith("Crane goal research\n")) return this.planGoal(ctx);
+    if (ctx.task.autonomy === "observe" && ctx.task.brief.startsWith(`${AFTER_MERGE_RESEARCH_HEADING}\n`)) return this.planAfterMerge(ctx);
     const { task, emit, signal } = ctx;
     const script = SCRIPTS[task.kind];
     let steps = script.steps;
@@ -88,6 +74,37 @@ export class SimulatedDriver implements AgentDriver {
         completion: { status: "completed", reason: "Simulated task delivered", evidence: "Markdown note written" },
       },
     };
+  }
+
+  private async planGoal(ctx: RunContext): Promise<RunResult> {
+    ctx.emit("note", "Simulating goal research; no repository analysis or implementation has occurred.", { simulated: true });
+    await sleep(this.stepMs, ctx.signal);
+    return { report: { summary: "Simulated goal plan, for trying the workflow only.", findings: [], changedFiles: [],
+      completion: { status: "completed", reason: "Simulated planning complete", evidence: "Demo plan generated; no research performed" },
+      goalPlan: { summary: "Simulated delivery plan. Replace these demo tasks before real work.",
+        approach: "A demo refactoring task precedes two independent tasks; integration waits for both. No repository analysis was performed.",
+        improvements: ["Use a real research agent to identify repository-specific improvements."],
+        tasks: [
+          { key: "foundation", title: "Simulated foundation refactoring", dependsOn: [] },
+          { key: "feature", title: "Simulated feature implementation", dependsOn: ["foundation"] },
+          { key: "support", title: "Simulated supporting work", dependsOn: ["foundation"] },
+          { key: "integration", title: "Simulated integration", dependsOn: ["feature", "support"] },
+        ].map((t) => ({ ...t, brief: "This is a simulated task for demonstrating goal orchestration. Write only a simulated note.",
+          driver: "simulated", model: null, effort: null, rationale: "Simulated agent chosen for a demo, with no model or effort.", acceptance: ["Simulated note written"] })) } } };
+  }
+
+  private async planAfterMerge(ctx: RunContext): Promise<RunResult> {
+    ctx.emit("note", "Simulating after-merge discovery; no repository files were read.", { simulated: true });
+    await sleep(this.stepMs, ctx.signal);
+    return { report: { summary: "Simulated after-merge steps, for trying the workflow only.", findings: [], changedFiles: [],
+      completion: { status: "completed", reason: "Simulated discovery complete", evidence: "Demo steps generated; no research performed" },
+      afterMergePlan: { summary: "Simulated build and deploy. Replace these demo commands before saving real steps.",
+        steps: [
+          { command: "echo 'Simulated build'", purpose: "Stands in for building the merged commit" },
+          { command: "echo 'Simulated deploy'", purpose: "Stands in for deploying the build" },
+        ],
+        requirements: ["A real discovery would list environment variables and profiles here, for example AWS_PROFILE."],
+        risks: ["None: the simulated steps only print text."] } } };
   }
 
   private async emitGuardRefusals(ctx: RunContext) {

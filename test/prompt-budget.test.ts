@@ -15,6 +15,7 @@ const baselines = {
   "Codex resume": 21320,
   "Post-mortem": 39423,
   "Goal research": 3321,
+  "After-merge research": 2290,
 } satisfies Record<keyof ReturnType<typeof promptVariants>, number>;
 
 function assertWithinBudget(chars: number, baseline: number) {
