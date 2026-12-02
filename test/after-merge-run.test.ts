@@ -9,7 +9,7 @@ import { Factory } from "@crane/factory/runtime";
 import { SimulatedDriver } from "@crane/agent-drivers";
 import { afterMergeDir } from "@crane/backend-runtime";
 import type { AfterMergeStep, Repo } from "@crane/contracts";
-import { AfterMergeRunner, queueAfterMerge } from "../packages/factory/src/after-merge-run.js";
+import { AfterMergeRunner } from "../packages/factory/src/after-merge-run.js";
 import { onFixtureCleanup, temporaryRoot, testHome } from "./support/fixtures.js";
 import { sh } from "./support/git.js";
 
@@ -158,19 +158,23 @@ test("after-merge: a superseded run doesn't execute, and the queued run keeps th
   assert.equal(readFileSync(marker, "utf8"), "newer\n");
 });
 
-test("after-merge: turned-off or empty steps queue nothing", async (t) => {
+test("after-merge: startup runs a pending merge with the steps saved at landing", async (t) => {
   const { store, repo, checkout } = await setup(t);
-  const task = mergedTask(store, repo);
+  const task = store.createTask({ kind: "maintenance", title: "Change", brief: "", repoId: repo.id, autonomy: "propose" });
   const head = sh(checkout, "rev-parse", "HEAD");
-  assert.equal(queueAfterMerge(store, repo.id, task.id, head), false, "nothing saved");
-  save(store, repo, ["true"], false);
-  assert.equal(queueAfterMerge(store, repo.id, task.id, head), false, "turned off");
-  save(store, repo, [], true);
-  assert.equal(queueAfterMerge(store, repo.id, task.id, head), false, "turned on with no steps");
-  assert.deepEqual(store.afterMerge.listForRepo(repo.id, 10), []);
-  save(store, repo, ["true"], true);
-  assert.equal(queueAfterMerge(store, repo.id, task.id, head), true);
-  assert.equal(store.afterMerge.listForRepo(repo.id, 10).length, 1);
+  save(store, repo, ["git rev-parse HEAD"]);
+  store.setStatus(task.id, "merging");
+  store.completeMerge(task.id, "Merged into main", { merge: { head } });
+  assert.deepEqual(store.afterMerge.listForTask(task.id), []);
+  save(store, repo, ["exit 1"], false);
+  const r = runner(t, store);
+  await r.start();
+  await r.idle();
+  const runs = store.afterMerge.listForTask(task.id);
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0]?.status, "passed");
+  assert.equal(runs[0]?.steps[0]?.logs.trim(), head);
+  assert.equal(store.getTask(task.id)?.status, "merged");
 });
 
 test("after-merge: credentials are removed from stored logs, which are capped", async (t) => {

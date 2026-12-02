@@ -16,7 +16,8 @@ import { listQueuedTasks, listQueuedTaskSummaries, moveQueuedTask, queuedForAnyo
   type TaskAgent } from "./store/queue.js";
 import { followUps, followUpSource, prerequisiteCommits, prerequisiteStates, unmetPrerequisites, waivePrerequisites,
   type LandedCommit } from "./store/prerequisites.js";
-import { completeMerge, finishWork, postmortemPrompt, setPreApproval, waivePreApprovedVisualReview } from "./store/review.js";
+import { completeMerge, finishWork, postmortemPrompt, setPreApproval, waivePreApprovedVisualReview,
+  type MergeEventData } from "./store/review.js";
 import { claimNextMerge, claimNextRunnerTask, claimNextTask, pendingWork, type ClaimOptions, type PendingWork } from "./store/claims.js";
 import { addEvent, closeUnresolvedCommands, commandEvidence, eventsSince, latestEventId, listEvents, pendingSendBack,
   priorRefusals } from "./store/events.js";
@@ -367,7 +368,7 @@ export class Store {
     return finishWork(this, id, outcome, checksFailed);
   }
 
-  completeMerge(id: string, message: string, data: Record<string, unknown>): Task | null {
+  completeMerge(id: string, message: string, data: MergeEventData): Task | null {
     return completeMerge(this, id, message, data);
   }
 

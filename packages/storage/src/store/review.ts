@@ -73,8 +73,12 @@ export function finishWork(store: Store, id: string, outcome: "needs_review" | "
   }).immediate();
 }
 
-/** Persist the successful merge and its follow-up together, including across restarts. */
-export function completeMerge(store: Store, id: string, message: string, data: Record<string, unknown>): Task | null {
+export type MergeEventData = Record<string, unknown> & {
+  merge?: { commit?: string | null; head?: string; pushedTo?: string | null; checkoutBehind?: string | null };
+};
+
+/** Persist the merge, after-merge intent, and post-mortem together. */
+export function completeMerge(store: Store, id: string, message: string, data: MergeEventData): Task | null {
   return store.db.transaction(() => {
     const task = store.getTask(id);
     if (!task) throw new Error(`Unknown task ${id}`);
@@ -82,6 +86,8 @@ export function completeMerge(store: Store, id: string, message: string, data: R
     if (task.status !== "merging") throw new Error(`Task ${id} isn't merging`);
     store.updateTask(id, { worktree: null });
     store.setStatus(id, "merged", message, data);
+    const head = data.merge?.head;
+    if (task.repoId && head) store.afterMerge.stage(task.repoId, id, head);
     const defaults = store.postmortemSettings();
     if (defaults.when === "off") {
       store.addEvent(id, "note", "Skipped post-mortem because post-mortems are off");

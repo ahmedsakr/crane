@@ -184,6 +184,79 @@ test("queue supersedes only older queued runs in the same repo and claims eligib
   assert.equal(first.getRun(active.id)?.status, "interrupted");
 });
 
+function completeMerge(store: Store, repoId: string, head: string) {
+  const task = research(store, repoId);
+  store.setStatus(task.id, "merging");
+  store.completeMerge(task.id, "Merged", { merge: { commit: null, head } });
+  return task.id;
+}
+
+test("merge completion rolls back if its after-merge intent cannot be saved", (t) => {
+  const store = open(t);
+  const repo = store.addRepo({ path: "/site" });
+  const task = research(store, repo.id);
+  store.afterMerge.setConfig(repo.id, { ...store.afterMerge.config(repo.id), enabled: true, steps: PLAN.steps });
+  store.updateTask(task.id, { status: "merging", worktree: "/worktree" });
+  store.db.exec(`CREATE TRIGGER fail_intent BEFORE INSERT ON after_merge_pending
+    BEGIN SELECT RAISE(ABORT, 'intent write failed'); END`);
+  assert.throws(() => store.completeMerge(task.id, "Merged", { merge: { head: "landed" } }), /intent write failed/);
+  assert.equal(store.getTask(task.id)?.status, "merging");
+  assert.equal(store.getTask(task.id)?.worktree, "/worktree");
+  assert.ok(!store.listEvents(task.id).some(({ message }) => message === "Merged"));
+});
+
+test("a failed queue write preserves the merge and its original steps for exactly one recovery", (t) => {
+  const file = tempDb(t);
+  const store = open(t, file);
+  const repo = store.addRepo({ path: "/site" });
+  const older = store.afterMerge.enqueue(repo.id, research(store, repo.id).id, "older", PLAN.steps);
+  store.afterMerge.setConfig(repo.id, { ...store.afterMerge.config(repo.id), enabled: true, steps: PLAN.steps });
+  const taskId = completeMerge(store, repo.id, "landed");
+  store.db.exec(`CREATE TRIGGER fail_run BEFORE INSERT ON after_merge_runs
+    BEGIN SELECT RAISE(ABORT, 'run write failed'); END`);
+  assert.throws(() => store.afterMerge.claimNext(), /run write failed/);
+  assert.equal(store.getTask(taskId)?.status, "merged");
+  assert.deepEqual(store.afterMerge.listForTask(taskId), []);
+  assert.equal(store.afterMerge.getRun(older.id)?.status, "queued");
+
+  const reopened = open(t, file);
+  reopened.db.exec("DROP TRIGGER fail_run");
+  reopened.afterMerge.setConfig(repo.id, { ...reopened.afterMerge.config(repo.id), enabled: false, steps: [] });
+  reopened.completeMerge(taskId, "Merged again", { merge: { head: "different" } });
+  const run = reopened.afterMerge.claimNext()!;
+  assert.deepEqual([run.taskId, run.commit, run.plannedSteps], [taskId, "landed", PLAN.steps]);
+  assert.equal(store.afterMerge.getRun(older.id)?.status, "superseded");
+  assert.equal(store.afterMerge.claimNext(), null);
+  assert.equal(store.afterMerge.finish(run.id, "passed", null), true);
+  assert.equal(reopened.afterMerge.claimNext(), null);
+  assert.deepEqual(store.afterMerge.listForTask(taskId).map(({ id }) => id), [run.id]);
+  assert.equal(store.listEvents(taskId).filter(({ message }) => message === "After-merge steps queued").length, 1);
+});
+
+test("disabled or empty plans stage nothing and a newer rerun supersedes pending merges", (t) => {
+  const store = open(t);
+  const repo = store.addRepo({ path: "/site" });
+  const { afterMerge } = store;
+  const config = afterMerge.config(repo.id);
+  const unconfigured = completeMerge(store, repo.id, "unconfigured");
+  afterMerge.setConfig(repo.id, { ...config, enabled: true });
+  const empty = completeMerge(store, repo.id, "empty");
+  afterMerge.setConfig(repo.id, { ...config, steps: PLAN.steps });
+  const disabled = completeMerge(store, repo.id, "disabled");
+  const prior = afterMerge.enqueue(repo.id, research(store, repo.id).id, "prior", PLAN.steps);
+  assert.equal(afterMerge.cancel(prior.id), true);
+  afterMerge.setConfig(repo.id, { ...config, enabled: true, steps: PLAN.steps });
+  const older = completeMerge(store, repo.id, "older");
+  const newer = completeMerge(store, repo.id, "newer");
+  const rerun = afterMerge.requeue(prior.id);
+  assert.deepEqual(afterMerge.listForRepo(repo.id, 10).map(({ commit, status }) => [commit, status]), [
+    ["prior", "queued"], ["newer", "superseded"], ["older", "superseded"], ["prior", "cancelled"],
+  ]);
+  assert.equal(afterMerge.claimNext()?.id, rerun?.id);
+  for (const id of [unconfigured, empty, disabled]) assert.deepEqual(afterMerge.listForTask(id), []);
+  for (const id of [older, newer]) assert.equal(afterMerge.listForTask(id).length, 1);
+});
+
 test("keeps the newest 256 KiB of UTF-8 logs and prunes old logs while preserving results and rerun steps", (t) => {
   const store = open(t);
   const { afterMerge } = store;
@@ -237,13 +310,15 @@ test("migration preserves existing repo, task, settings and operator rows and is
   const task = research(old, repo.id);
   const operator = old.access.createOperator({ username: "robin", name: "Robin", role: "operator", passwordHash: "hash", at: AT });
   old.setRepoChecks(repo.id, ["npm test"]);
-  old.db.exec("DROP TABLE after_merge_runs; DROP TABLE after_merge_proposals; DROP TABLE after_merge_editors; DROP TABLE after_merge_changes");
+  old.db.exec(`DROP TABLE after_merge_pending; DROP TABLE after_merge_runs;
+    DROP TABLE after_merge_proposals; DROP TABLE after_merge_editors; DROP TABLE after_merge_changes`);
   old.close();
   const migrated = open(t, file);
   assert.deepEqual(migrated.getRepo(repo.id), repo);
   assert.deepEqual(migrated.getTask(task.id), task);
   assert.deepEqual(migrated.repoChecks(repo.id), ["npm test"]);
   assert.deepEqual(migrated.access.operatorById(operator.id), operator);
+  assert.ok(migrated.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'after_merge_pending'").get());
   const indexes = migrated.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'after_merge_%'")
     .pluck().all();
   for (const name of ["after_merge_runs_repo_status", "after_merge_runs_task", "after_merge_changes_repo"]) assert.ok(indexes.includes(name));

@@ -12,9 +12,10 @@ import { removeScratchWorktree } from "./git.js";
  * After-merge steps: the commands a repo's after-merge editors saved, run
  * after every successful merge into it.
  *
- *   1. `runMerge` queues a run with the steps saved at that moment
- *      (`queueAfterMerge`), so a later edit doesn't change it.
- *   2. The runner claims queued runs, at most one per repo, and checks the
+ *   1. Merge completion records the saved steps with the landed commit,
+ *      so a later edit doesn't change them.
+ *   2. The runner reconciles pending intents before claiming queued runs,
+ *      at most one per repo, and checks the
  *      merged commit out, detached, in `$CRANE_HOME/after-merge/<runId>`.
  *      Never the operator's checkout.
  *   3. It runs the steps in order, stopping at the first failure; the rest are
@@ -31,17 +32,6 @@ export const AFTER_MERGE_STEP_TIMEOUT_MS = 30 * 60_000;
 const STEP_LOG_CHARS = 256 * 1024;
 
 const redact = (text: string, limit = STEP_LOG_CHARS * 2) => sanitizeDiagnosticText(text, limit).text;
-
-/**
- * Queue a run of `repoId`'s saved steps for the merge of `taskId` at `commit`,
- * when its steps are turned on and there are some. Returns whether it queued one.
- */
-export function queueAfterMerge(store: Store, repoId: string, taskId: string, commit: string): boolean {
-  const { enabled, steps } = store.afterMerge.config(repoId);
-  if (!enabled || !steps.length) return false;
-  store.afterMerge.enqueue(repoId, taskId, commit, steps);
-  return true;
-}
 
 export interface AfterMergeRunnerOptions {
   store: Store;
@@ -64,7 +54,7 @@ export class AfterMergeRunner {
 
   private get dir() { return (this.opts.dir ?? afterMergeDir)(); }
 
-  /** Close runs an earlier factory left running, remove their scratch worktrees, then run what's queued. */
+  /** Close runs an earlier factory left running, clean scratch worktrees, then pick up pending and queued work. */
   async start(): Promise<void> {
     const { store, note } = this.opts;
     for (const run of store.afterMerge.interruptRunning()) {
@@ -75,7 +65,7 @@ export class AfterMergeRunner {
     this.poke();
   }
 
-  /** Start every queued run whose repo has none running. */
+  /** Recover pending intents and start each queued run whose repo has none running. */
   poke(): void {
     if (!this.ready || this.ac.signal.aborted) return;
     for (;;) {
