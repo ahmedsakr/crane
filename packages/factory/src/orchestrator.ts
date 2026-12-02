@@ -4,6 +4,7 @@ import type { AgentDriver } from "@crane/agent-protocol";
 import type { AgentRunnerDeps } from "./agent-runner.js";
 import { defaultDriver } from "./driver-selection.js";
 import { DashboardBuilder } from "./dashboard.js";
+import { AfterMergeRunner } from "./after-merge-run.js";
 import { handleMergeFailure, runMerge, type MergeRun, type MergeRunDeps } from "./merge-run.js";
 import { envNumber, FactoryStopping, timeLimit } from "./run-limits.js";
 import { isLaneMember, keptJob, laneMembers, waitingReturn } from "./runner-lane.js";
@@ -84,6 +85,9 @@ export class Factory {
   private tickMs: number;
   private log: (line: string) => void;
   private dashboard: DashboardBuilder | null = null;
+  private afterMerge: AfterMergeRunner;
+  /** Tell the operator on a task's feed, from background work that outlives any one run. */
+  private note = (taskId: string, message: string) => { this.recording(() => this.store.addEvent(taskId, "note", message)); };
   readonly maxTurns: number;
   readonly timeLimitMin: number;
   private agentRunner: AgentRunnerDeps;
@@ -142,16 +146,17 @@ export class Factory {
       this.dashboard = new DashboardBuilder({
         repo: () => this.store.listRepos().find((r) => r.isFactory) ?? null,
         log: this.log,
-        note: (taskId, message) => this.recording(() => this.store.addEvent(taskId, "note", message)),
+        note: this.note,
       });
     }
+    this.afterMerge = new AfterMergeRunner({ store, log: this.log, note: this.note });
     this.mergeRun = {
       store,
       drivers: this.drivers,
       agentRunner: this.agentRunner,
       timeLimitMin: this.timeLimitMin,
       log: this.log,
-      dashboard: this.dashboard,
+      dashboard: this.dashboard, afterMerge: this.afterMerge,
       remote: this.workRun.remote,
     };
   }
@@ -190,6 +195,8 @@ export class Factory {
       if (m.agentId) this.store.updateTask(m.id, { agentId: null });
     }
 
+    // Before the first tick, so runs a merge queues aren't caught up in closing the last factory's.
+    this.afterMerge.start().catch((err) => this.log(`Couldn't start after-merge steps: ${errorMessage(err)}`));
     this.timer = setInterval(() => this.tick(), this.tickMs);
     this.tick();
     this.dashboard?.start().catch((err) => this.log(`Couldn't check the dashboard build: ${errorMessage(err)}`));
@@ -211,7 +218,7 @@ export class Factory {
     // Give agents a moment to exit, so their last events and the requeue are recorded in order.
     let timeout: NodeJS.Timeout | undefined;
     await Promise.race([
-      Promise.allSettled([...this.inflight, this.sweeper.inProgress, this.dashboard?.stop()]),
+      Promise.allSettled([...this.inflight, this.sweeper.inProgress, this.dashboard?.stop(), this.afterMerge.stop()]),
       new Promise((r) => (timeout = setTimeout(r, opts.graceMs ?? STOP_GRACE_MS))),
     ]);
     clearTimeout(timeout);

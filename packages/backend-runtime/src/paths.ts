@@ -26,6 +26,13 @@ export function buildsDir(): string {
   return dir;
 }
 
+/** Scratch worktrees for after-merge steps, one directory per run, removed when the run ends. */
+export function afterMergeDir(): string {
+  const dir = join(craneHome(), "after-merge");
+  mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
 export const DEFAULT_PORT = 4471;
 /**
  * Loopback only. Exposing the dashboard is the operator's explicit choice (`crane serve --host` or `--public-url`),

@@ -5,6 +5,7 @@
     "../../access.test.ts",
     "../../after-merge-access.test.ts",
     "../../after-merge-research.test.ts",
+    "../../after-merge-run.test.ts",
     "../../agent-logs.test.ts",
     "../../auto-mode.test.ts",
     "../../command-process.test.ts",

@@ -10,6 +10,7 @@ import { factoryRoot } from "@crane/backend-runtime";
 import { BUILD_MANIFEST, dashboardBuilds, webBuildOutdated } from "@crane/backend-runtime";
 import { installDependencies } from "@crane/worktree-deps";
 import { git } from "@crane/backend-runtime";
+import { removeScratchWorktree as removeScratch } from "./git.js";
 
 const run = promisify(execFile);
 
@@ -94,13 +95,6 @@ export async function buildDashboard(
   } finally {
     await removeScratch(repo, work);
   }
-}
-
-/** Remove a scratch worktree, both the directory and git's record of it. */
-async function removeScratch(repo: Repo, work: string) {
-  if (existsSync(work)) await ok(git(repo.path, "worktree", "remove", "--force", work));
-  await rm(work, { recursive: true, force: true });
-  await ok(git(repo.path, "worktree", "prune"));
 }
 
 /**

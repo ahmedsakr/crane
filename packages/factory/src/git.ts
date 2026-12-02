@@ -1,5 +1,6 @@
 import { errorMessage } from "@crane/contracts";
 import { existsSync, realpathSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { isAbsolute, join, relative } from "node:path";
 import { git } from "@crane/backend-runtime";
 import { worktreesDir } from "@crane/backend-runtime";
@@ -277,4 +278,12 @@ export async function removeWorktree(repo: Repo, path: string, opts: { deleteBra
       // already gone
     }
   }
+}
+
+/** Remove a detached scratch worktree, both the directory and git's record of it. Never fails. */
+export async function removeScratchWorktree(repo: Repo, work: string) {
+  const ok = (p: Promise<unknown>) => p.then(() => true, () => false);
+  if (existsSync(work)) await ok(git(repo.path, "worktree", "remove", "--force", work));
+  await rm(work, { recursive: true, force: true });
+  await ok(git(repo.path, "worktree", "prune"));
 }
