@@ -1,6 +1,6 @@
 import type { Hono } from "hono";
 import type { NewTask, TaskGates, TaskRunOptions } from "@crane/contracts";
-import { optionalJsonObject } from "../body.js";
+import { boundedJson, optionalJsonObject } from "../body.js";
 import type { RouteDeps } from "./deps.js";
 import { taskPayloads } from "./task-payloads.js";
 
@@ -24,7 +24,7 @@ export function registerTaskDecisionRoutes(api: Hono, { store, actions }: RouteD
     return c.json(store.listQueuedTaskSummaries().map(taskPayloads(actions)));
   });
   api.post("/tasks/:id/schedule", async (c) => {
-    const body = await c.req.json<{ scheduledAt: string | null }>();
+    const body = await boundedJson<{ scheduledAt: string | null }>(c.req.raw);
     if (!body || typeof body !== "object" || !("scheduledAt" in body)) return c.json({ error: "Give scheduledAt, or null to start now" }, 400);
     return c.json(payload(actions.schedule(c.req.param("id"), body.scheduledAt)));
   });

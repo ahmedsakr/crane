@@ -1,6 +1,9 @@
 import "../src/application.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Store } from "@crane/storage";
 import { createApp } from "@crane/http-server";
 
@@ -133,6 +136,51 @@ test("api routes: paths and methods stay as they are", () => {
     // Hono tries routes in order: the queue must win over a task called "queue", and the web app catches only the rest.
     assert.ok(table.indexOf("GET /api/tasks/queue") < table.indexOf("GET /api/tasks/:id"));
     assert.equal(table.at(-1), "GET /*");
+  } finally { store.close(); }
+});
+
+test("api routes: route source never uses Hono's unbounded JSON reader", () => {
+  const dir = fileURLToPath(new URL("../packages/http-server/src/routes/", import.meta.url));
+  const files = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((name) => /\.[jt]sx?$/.test(name));
+  assert.ok(files.includes("auth.ts"));
+  for (const file of files) {
+    assert.doesNotMatch(readFileSync(join(dir, file), "utf8"), /\bc\s*\.\s*req\s*\.\s*(?:raw\s*\.\s*)?json\s*[<(]/, file);
+  }
+});
+
+test("api routes: analytics days and blocked minimums reach storage as bounded integers", async (t) => {
+  const store = new Store(":memory:");
+  try {
+    const app = createApp(store);
+    const analytics = t.mock.method(store, "analytics");
+    const blocked = t.mock.method(store, "blockedTools");
+    const tests = [
+      { route: "/api/analytics", param: "days", fallback: 30, max: 366, read: () => analytics.mock.calls.at(-1)?.arguments[0] },
+      { route: "/api/blocked", param: "min", fallback: 1, max: 10_000, read: () => blocked.mock.calls.at(-1)?.arguments[0]?.minTasks },
+    ];
+    for (const { route, param, fallback, max, read } of tests) {
+      const cases = [[undefined, fallback], ["", fallback], ["abc", fallback], ["0", 1], ["-99", 1],
+        ["2.9", 2], [String(max), max], ["999999999", max], ["Infinity", max]] as const;
+      for (const [input, expected] of cases) {
+        const path = input === undefined ? route : `${route}?${param}=${input}`;
+        assert.equal((await app.request(path)).status, 200, path);
+        assert.equal(read(), expected, path);
+      }
+    }
+  } finally { store.close(); }
+});
+
+test("api routes: operator JSON accepts 1 MiB and rejects larger bodies", async () => {
+  const store = new Store(":memory:");
+  try {
+    const app = createApp(store);
+    const body = JSON.stringify({ text: "Review the documentation" }).padEnd(1024 * 1024);
+    const draft = (text: string) => app.request("/api/instruct/draft", { method: "POST", body: text });
+    assert.equal((await draft(body)).status, 200);
+    assert.equal((await draft(body + " ")).status, 413);
+
+    const decision = await app.request("/api/tasks/missing/approve", { method: "POST", body: body + " " });
+    assert.equal(decision.status, 413);
   } finally { store.close(); }
 });
 

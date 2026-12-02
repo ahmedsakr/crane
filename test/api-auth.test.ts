@@ -208,6 +208,36 @@ test("auth: wrong passwords answer 401, then the client waits with Retry-After u
   } finally { store.close(); }
 });
 
+test("auth: sign-in rejects oversized bodies before creating sessions or counting failures", async () => {
+  const { store, clock, log, app } = await setup({ exposed: true });
+  try {
+    const credentials = { username: "sam", password: PASSWORD };
+    const requests = [
+      { body: credentials, headers: { "content-length": String(16 * 1024 + 1) } },
+      { body: { ...credentials, padding: "é".repeat(8 * 1024) } },
+      { body: { ...credentials, password: WRONG_PASSWORD, padding: "é".repeat(8 * 1024) } },
+    ];
+    for (const request of requests) {
+      const res = await call(app, "POST", "/api/auth/sign-in", request);
+      assert.equal(res.status, 413);
+      assert.equal(res.headers.get("set-cookie"), null);
+      assert.deepEqual(await res.json(), { error: "Request body is too large" });
+    }
+    const actions = new OperatorActions(store, () => clock.now);
+    assert.deepEqual(actions.listAllSessions(HOST), []);
+    assert.deepEqual(log, []);
+
+    for (let i = 0; i < 5; i++) assert.equal((await signIn(app, { password: WRONG_PASSWORD })).status, 401);
+    assert.equal((await signIn(app)).status, 429);
+    clock.now += FIRST_WAIT_MS;
+    const json = JSON.stringify(credentials);
+    const body = json.padEnd(16 * 1024);
+    const accepted = await app.request("/api/auth/sign-in", { method: "POST", body });
+    assert.equal(accepted.status, 200);
+    assert.ok(cookieFrom(accepted));
+  } finally { store.close(); }
+});
+
 test("auth: failures also count per username, from anywhere, and overall", async () => {
   const { store, log, app } = await setup();
   try {

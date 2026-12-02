@@ -1,10 +1,12 @@
 import type { Hono, MiddlewareHandler } from "hono";
 import { isSafeMethod } from "../security.js";
 import type { RouteDeps } from "./deps.js";
+import { positiveQueryInt } from "./query.js";
 import { taskPayloads } from "./task-payloads.js";
 
 /** How long open tabs share one overview, each polling it every 2 s on the thread that runs the factory. */
 const OVERVIEW_SHARED_MS = 1000;
+const MAX_ANALYTICS_DAYS = 366;
 
 /**
  * One overview shared by every open tab for up to a second. `invalidate` must wrap every API route, so an
@@ -45,5 +47,5 @@ export function registerOverviewRoutes(api: Hono, { store, factoryState, actions
     });
     return c.body(json, 200, { "content-type": "application/json" });
   });
-  api.get("/analytics", (c) => c.json(store.analytics(Number(c.req.query("days") ?? 30))));
+  api.get("/analytics", (c) => c.json(store.analytics(positiveQueryInt(c.req.query("days"), 30, MAX_ANALYTICS_DAYS))));
 }

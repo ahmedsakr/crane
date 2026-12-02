@@ -36,6 +36,10 @@ The container API (`/api/runner/*`, `routes/runner.ts`) has its own gate, `requi
 
 `packages/http-server/src/sign-in-limit.ts` limits failed attempts per client (an IPv4 address or an IPv6 /64, via `clientAddressKey`), username and overall (sign-in waives the overall limit, one attempt at a time, for a username with no recent failures, and each overall wait is logged), and `AccessError`s answer with their own status instead of 400.
 
+JSON-reading API routes enforce a byte limit on the declared length and the actual request stream before parsing. An oversized body returns 413. The public sign-in and invite endpoints use a 16 KiB cap and reject oversized bodies before the attempt limiter or session creation. Account and operator management JSON also uses 16 KiB. Other operator JSON, including task, goal, plan and instruct requests, uses 1 MiB, with a separate 512 KiB cap for after-merge requests. Container management and control JSON uses 16 KiB, event batches use 8 MiB, and results use 4 MiB. The JSON part of a multipart container result also uses 4 MiB, within a 256 MiB envelope. Container screenshot uploads use 10 MiB.
+
+`GET /api/analytics` clamps `days` to 1–366 with a default of 30. `GET /api/blocked` clamps `min` to 1–10,000 with a default of 1. Both round numeric values down to an integer and use their defaults for missing, blank or nonnumeric input.
+
 `@crane/http-server` (`packages/http-server/`) owns the Hono app: security headers, Host/Origin refusal, the sign-in gate, routes, event streams and static dashboard serving. Its one entry point exports `createApp`, `checkExposure` and their option types; routes and middleware stay private (tests may import their source paths). It depends on backend-runtime, contracts, storage, factory's `/actions`, `/state`, `/instruct` and `/diff`, `hono`, and `@hono/node-server/conninfo`, never on `src/` (`test/boundaries.test.ts`). It doesn't bind application identity: `src/cli` (and `scripts/fixture/serve.ts`, and any suite that calls `createApp`) imports `src/application.ts` first.
 
 ## Orchestrator and containers

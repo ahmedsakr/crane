@@ -4,7 +4,7 @@ import { AccessError } from "@crane/factory/actions";
 import type { IssuedInvite } from "@crane/factory/actions";
 import { sessionToken, setSessionCookie, signedInActor } from "../auth.js";
 import type { ApiAccess } from "../auth.js";
-import { optionalJsonObject } from "../body.js";
+import { ACCOUNT_JSON_BYTES, optionalJsonObject } from "../body.js";
 import type { RouteDeps } from "./deps.js";
 
 /**
@@ -44,11 +44,11 @@ type AcceptBody = { token?: unknown; username?: unknown; name?: unknown; passwor
 /** Public: see `PUBLIC_ROUTES`. Accepting signs this device in, like signing in does. */
 function registerLinkRoutes(api: Hono, { actions, access }: RouteDeps): void {
   api.post("/auth/invites/check", async (c) => {
-    const { token } = await optionalJsonObject<{ token?: unknown }>(c.req.raw);
+    const { token } = await optionalJsonObject<{ token?: unknown }>(c.req.raw, ACCOUNT_JSON_BYTES);
     return c.json(await limitedLink(access, c, "check", async () => actions.checkInvite(token)));
   });
   api.post("/auth/invites/accept", async (c) => {
-    const { token, username, name, password } = await optionalJsonObject<AcceptBody>(c.req.raw);
+    const { token, username, name, password } = await optionalJsonObject<AcceptBody>(c.req.raw, ACCOUNT_JSON_BYTES);
     const previous = sessionToken(c);
     const client = describeClient(c.req.header("user-agent"));
     const signed = await limitedLink(access, c, "accept", () => actions.acceptInvite(token, { username, name, password }, { client }));
@@ -64,7 +64,7 @@ function registerLinkRoutes(api: Hono, { actions, access }: RouteDeps): void {
 function registerInviteRoutes(api: Hono, { actions }: RouteDeps): void {
   api.get("/operators/invites", (c) => c.json(actions.listInvites(signedInActor(c))));
   api.post("/operators/invites", async (c) => {
-    const { role, name } = await optionalJsonObject<{ role?: unknown; name?: unknown }>(c.req.raw);
+    const { role, name } = await optionalJsonObject<{ role?: unknown; name?: unknown }>(c.req.raw, ACCOUNT_JSON_BYTES);
     return c.json(withPath(actions.inviteOperator(signedInActor(c), { role, name })));
   });
   api.delete("/operators/invites/:id", (c) => {
@@ -78,7 +78,7 @@ function registerInviteRoutes(api: Hono, { actions }: RouteDeps): void {
 function registerOperatorRoutes(api: Hono, { actions }: RouteDeps): void {
   api.get("/operators", (c) => c.json(actions.listOperators()));
   api.post("/operators/:id/role", async (c) => {
-    const { role } = await optionalJsonObject<{ role?: unknown }>(c.req.raw);
+    const { role } = await optionalJsonObject<{ role?: unknown }>(c.req.raw, ACCOUNT_JSON_BYTES);
     actions.setOperatorRole(signedInActor(c), c.req.param("id"), role);
     return c.json(actions.listOperators());
   });
