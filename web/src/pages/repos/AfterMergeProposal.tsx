@@ -35,26 +35,37 @@ function FeedbackForm({ proposal, busy, change }: {
 
 function ReviewPlan({ proposal, canChange, busy, change }: ProposalProps) {
   const [editing, setEditing] = useState(false);
-  const draft = useAfterMergeSteps(proposal.plan?.steps ?? []);
   if (!proposal.plan) return null;
   const { summary, steps, requirements, risks } = proposal.plan;
-  const edit = canChange && editing;
-  return <form className="sheet-fields" onSubmit={(e) => {
-    e.preventDefault();
-    if (canChange) void change(() => api.approveAfterMerge(proposal.id, proposal.revision, {
-      enable: true,
-      steps: edit ? draft.read() : undefined,
-    }));
-  }}>
+  if (canChange && editing) return <EditPlan {...{ proposal, busy, change }} onCancel={() => setEditing(false)} />;
+  return <div className="sheet-fields">
     <p>{summary}</p>
-    {edit ? <AfterMergeStepFields draft={draft} busy={busy} /> : <AfterMergeSteps steps={steps} />}
+    <AfterMergeSteps steps={steps} />
     <PlanNotes title="Requirements" items={requirements} />
     <PlanNotes title="Risks" items={risks} />
     {canChange && <div className="after-merge-actions">
-      <button className="btn btn-primary btn-sm" disabled={busy}>Save and turn on</button>
-      <button type="button" className="btn btn-quiet btn-sm" disabled={busy}
-        onClick={() => setEditing(!editing)}>{editing ? "Show original steps" : "Edit proposed steps"}</button>
+      <button className="btn btn-primary btn-sm" disabled={busy}
+        onClick={() => change(() => api.approveAfterMerge(proposal.id, proposal.revision))}>Save and turn on</button>
+      <button className="btn btn-quiet btn-sm" disabled={busy}
+        onClick={() => change(() => api.approveAfterMerge(proposal.id, proposal.revision, { enable: false }))}>
+        Save with steps off
+      </button>
+      <button className="btn btn-quiet btn-sm" disabled={busy} onClick={() => setEditing(true)}>Edit proposed steps</button>
     </div>}
+  </div>;
+}
+
+function EditPlan({ proposal, busy, change, onCancel }: Omit<ProposalProps, "canChange"> & { onCancel: () => void }) {
+  const draft = useAfterMergeSteps(proposal.plan!.steps);
+  return <form className="sheet-fields" onSubmit={(e) => {
+    e.preventDefault();
+    void change(() => api.editAfterMergePlan(proposal.id, proposal.revision, draft.read()), onCancel);
+  }}>
+    <AfterMergeStepFields draft={draft} busy={busy} />
+    <div className="after-merge-actions">
+      <button className="btn btn-primary btn-sm" disabled={busy}>Save proposed steps</button>
+      <button type="button" className="btn btn-quiet btn-sm" disabled={busy} onClick={onCancel}>Cancel</button>
+    </div>
   </form>;
 }
 

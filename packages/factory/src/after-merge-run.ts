@@ -1,7 +1,7 @@
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { afterMergeDir, git } from "@crane/backend-runtime";
-import { errorMessage, type AfterMergeStepResult } from "@crane/contracts";
+import { errorMessage, type AfterMergeStepResult, type Repo } from "@crane/contracts";
 import { sanitizeDiagnosticText } from "@crane/diagnostics";
 import type { ClaimedAfterMergeRun, Store } from "@crane/storage";
 import { installDependencies } from "@crane/worktree-deps";
@@ -126,14 +126,23 @@ export class AfterMergeRunner {
     const work = join(this.dir, run.id);
     this.opts.log(`Running after-merge steps for ${run.taskId}`);
     try {
-      await git(repo.path, "worktree", "add", "--detach", "--quiet", work, run.commit);
-      await installDependencies(work, { from: repo.path, signal });
-      const failed = await this.runSteps(run, work);
+      const failed = await this.runInScratch(run, repo, work);
       signal.throwIfAborted();
       this.end(run, failed === null ? "passed" : "failed", failed);
     } catch (err) {
       if (signal.aborted) this.end(run, "interrupted", null);
       else this.end(run, "failed", null, `Couldn't prepare the merged commit: ${redact(errorMessage(err), 2000)}`);
+    }
+  }
+
+  private async runInScratch(run: ClaimedAfterMergeRun, repo: Repo, work: string) {
+    const signal = this.ac.signal;
+    try {
+      await git(repo.path, "worktree", "add", "--detach", "--quiet", work, run.commit);
+      signal.throwIfAborted();
+      await installDependencies(work, { from: repo.path, signal });
+      signal.throwIfAborted();
+      return await this.runSteps(run, work);
     } finally {
       await removeScratchWorktree(repo, work);
     }
