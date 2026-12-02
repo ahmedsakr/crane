@@ -539,7 +539,7 @@ test("a huge run of identical tools keeps its count and endpoint IDs with an omi
   assert.match(brief, /^#1, \[intermediate event IDs omitted\], #2000 tool \[2000 events\] "Same call"$/m);
 });
 
-test("passing check logs are cut so they can't push out the agent's activity or later checks", () => {
+test("bounded check logs preserve early failures, the final verdict, later checks, and agent activity", () => {
   const passingLog = (phase: string) =>
     `${Array.from({ length: 700 }, (_, i) => `ok ${i + 1} - ${phase}: a test name long enough to fill`).join("\n")}\n# tests 700\n# pass 700\n# fail 0\n# duration_ms 1234\n`;
   const run = (phase: "review" | "merge", status: "passed" | "failed", logs: string) =>
@@ -547,7 +547,13 @@ test("passing check logs are cut so they can't push out the agent's activity or 
   const review = run("review", "passed", passingLog("review"));
   const merge = run("merge", "passed", passingLog("merge"));
   assert.ok(review.logs.length > 30000 && merge.logs.length > 30000);
-  const failed = run("merge", "failed", `${"setup noise\n".repeat(1000)}not ok 7 - the real failure\n# fail 1\n`);
+  const failed = run("merge", "failed", [
+    "not ok 7 - the first failure\n  ---\n  error: first diagnostic\n  ...",
+    "ok 8 - passing test between failures",
+    "not ok 9 - the second failure\n  ---\n  error: second diagnostic\n  ...",
+    "ok 10 - later passing test\n".repeat(1000),
+    "# fail 2\n",
+  ].join("\n"));
   const task = {
     id: "t-source", title: "Feature", brief: "Brief",
     report: { summary: "Shipped", findings: [], changedFiles: [], validation: [review, failed, merge] },
@@ -568,7 +574,12 @@ test("passing check logs are cut so they can't push out the agent's activity or 
   const finalReport = brief.split("Final report:\n")[1]!.split("\n\nBlocked calls")[0]!;
   assert.match(finalReport, /"phase":"merge","commit":"merge-commit","command":"npm test","status":"passed","exitCode":0/);
   assert.match(finalReport, /"durationMs":4200\}\]/);
-  assert.match(finalReport, /not ok 7 - the real failure/);
-  assert.match(finalReport, /earlier characters omitted/);
-  assert.equal(task.report!.validation![0]!.logs, review.logs);
+  const rendered = JSON.parse(finalReport).validation[1];
+  assert.match(rendered.logs, /not ok 7 - the first failure[\s\S]*first diagnostic/);
+  assert.match(rendered.logs, /not ok 9 - the second failure[\s\S]*second diagnostic/);
+  assert.match(rendered.logs, /# fail 2\n$/);
+  assert.match(rendered.logs, /characters of output omitted/);
+  assert.doesNotMatch(rendered.logs, /passing test between failures/);
+  assert.ok(rendered.logs.length < 3200, "failure blocks and tail share a 3000-character budget plus excerpt labels");
+  assert.deepEqual(task.report!.validation!.map(({ logs }) => logs), [review.logs, failed.logs, merge.logs]);
 });
