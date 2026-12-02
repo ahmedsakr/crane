@@ -62,6 +62,12 @@ test("screenshots: retained images survive worktree removal, restart, and are se
     assert.equal(response.headers.get("x-content-type-options"), "nosniff");
     // The app-wide frame-ancestors joins the image's own policy rather than replacing it.
     assert.equal(response.headers.get("content-security-policy"), "default-src 'none'; sandbox; frame-ancestors 'none'");
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    // Event streams keep the caching they chose.
+    const stream = await app.request(`/api/tasks/${task.id}/stream`);
+    assert.match(stream.headers.get("content-type") ?? "", /^text\/event-stream/);
+    assert.equal(stream.headers.get("cache-control"), "no-cache");
+    await stream.body?.cancel();
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), png);
     for (const id of [other.id, "t-missing"]) {
       assert.equal((await app.request(`/api/tasks/${id}/screenshots/${name}`)).status, 404);
