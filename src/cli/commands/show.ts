@@ -30,6 +30,7 @@ import { screenshotPath } from "@crane/storage";
 import type { Store } from "@crane/storage";
 import type { CliContext } from "../context.js";
 import * as ui from "../ui.js";
+import { afterMergeRunLines, taskAfterMergeRuns } from "./show-after-merge.js";
 import { nextSteps } from "./next-steps.js";
 import { postmortemCrewLabel, repoName } from "./shared.js";
 
@@ -87,6 +88,7 @@ function showTaskJson({ store }: CliContext, id: string, opts: ShowOptions): voi
     goal: store.goalForTask(task.id),
     prerequisites: store.prerequisiteStates(task),
     runs: store.listRuns(task.id),
+    ...taskAfterMergeRuns(store, task, opts.events ?? false),
     blocked,
   };
   const { since, ...selection } = opts;
@@ -146,6 +148,7 @@ function showTask({ store, actions }: CliContext, id: string, opts: ShowOptions)
     ...acceptanceCheckLines(task),
     ...mergeErrorLines(merge, main),
     ...validationLines(task, opts.checkLogs ?? false),
+    ...afterMergeRunLines(store, task, all),
     ...reportLines(store, task),
     ...(all ? runLines(runs) : []),
     ...blockedLines(blocked),

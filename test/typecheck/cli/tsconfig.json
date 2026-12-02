@@ -4,6 +4,7 @@
     "../../attribution.test.ts",
     "../../auth-docs.test.ts",
     "../../auth-e2e.test.ts",
+    "../../cli-after-merge.test.ts",
     "../../cli-next-steps.test.ts",
     "../../cli-operators.test.ts",
     "../../cli.test.ts",

@@ -8,6 +8,7 @@ import { eagerProductionLoads } from "./support/production-loads.ts";
 import {
   LAZY_RUNTIME_EXCEPTIONS,
   PAGE_PARTS,
+  AFTER_MERGE_STORE_READS,
   STORE_EXCEPTIONS,
   STORE_READS,
   databaseViolations,
@@ -358,6 +359,8 @@ test("responsibilities: CLI commands and API routes change state only through Op
   // The allowed reads are all real Store methods, and each exception is still used.
   const facade = read(root, "packages/storage/src/store.ts");
   for (const name of [...STORE_READS, ...Object.keys(STORE_EXCEPTIONS)]) assert.match(facade, new RegExp(`^  ${name}\\(`, "m"), name);
+  const afterMerge = read(root, "packages/storage/src/store/after-merge.ts");
+  for (const name of AFTER_MERGE_STORE_READS) assert.match(afterMerge, new RegExp(`^  ${name}\\(`, "m"), name);
   const used = files.map(source).join("\n");
   for (const name of Object.keys(STORE_EXCEPTIONS)) assert.match(used, new RegExp(`store\\.${name}\\(`), `${name} is no longer needed`);
   for (const [path, modules] of Object.entries(LAZY_RUNTIME_EXCEPTIONS)) {
@@ -368,6 +371,12 @@ test("responsibilities: CLI commands and API routes change state only through Op
 test("responsibilities: the state check catches writes, raw database use and writing imports", () => {
   const check = (source: string, path = "cli/commands/sample.ts") => stateChangeViolations(path, source);
   assert.deepEqual(check("ctx.store.getTask(id);\nstore.listRepos();\nstore.syncGoals();\nactions.approve(id);"), []);
+  assert.deepEqual(check("ctx.store.afterMerge.listForTask(id);\nstore.afterMerge.changes(id, 50);"), []);
+  assert.deepEqual(check("store.afterMerge.cancel(id);\nconst domain = store.afterMerge;\nstore.afterMerge['cancel'](id);"), [
+    "cli/commands/sample.ts:1 calls store.afterMerge.cancel; change state through OperatorActions",
+    "cli/commands/sample.ts:2 calls store.afterMerge; change state through OperatorActions",
+    "cli/commands/sample.ts:3 calls store.afterMerge; change state through OperatorActions",
+  ]);
   assert.deepEqual(check("ctx.store.updateTask(id, {});\nstore.setPaused(true);\nstore.db.prepare('x');"), [
     "cli/commands/sample.ts:1 calls store.updateTask; change state through OperatorActions",
     "cli/commands/sample.ts:2 calls store.setPaused; change state through OperatorActions",
