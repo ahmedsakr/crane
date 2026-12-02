@@ -22,6 +22,8 @@ interface CommandProcessOptions {
   env?: NodeJS.ProcessEnv;
   /** Characters of command output to retain, before the omission marker and storage diagnostics. */
   maxLogChars?: number;
+  /** What the command is, for the note when it runs out of time. */
+  kind?: string;
 }
 
 function exitNote(code: number | null, killedBy: NodeJS.Signals | null): string | null {
@@ -40,7 +42,7 @@ function signalGroup(pid: number | undefined, name: NodeJS.Signals): void {
 
 /** Run in a separate process group so stopping the command also stops its descendants. */
 export function runCommand(command: string, cwd: string,
-  { timeoutMs, signal, env, maxLogChars = MAX_LOG_CHARS }: CommandProcessOptions): Promise<CheckExit> {
+  { timeoutMs, signal, env, maxLogChars = MAX_LOG_CHARS, kind = "check" }: CommandProcessOptions): Promise<CheckExit> {
   return new Promise((resolve) => {
     const child = spawn("/bin/sh", ["-c", command], {
       cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], env: env && { ...process.env, ...env },
@@ -71,7 +73,7 @@ export function runCommand(command: string, cwd: string,
       }, STOP_GRACE_MS);
     };
     const limit = setTimeout(() => {
-      problem = `Stopped after ${elapsed(timeoutMs)}, the most one check may run`;
+      problem = `Stopped after ${elapsed(timeoutMs)}, the most one ${kind} may run`;
       stop();
     }, timeoutMs);
     signal?.addEventListener("abort", stop, { once: true });

@@ -64,7 +64,7 @@ export const TEST_GROUPS: readonly TestGroup[] = [
   {
     id: "factory-execution", kind: "package", projects: ["@crane/factory"],
     suites: suites(
-      "acceptance-checks", "command-process", "factory-elapsed", "idle-factory", "live-diff", "merge-fetch-retry",
+      "acceptance-checks", "after-merge-run", "command-process", "factory-elapsed", "idle-factory", "live-diff", "merge-fetch-retry",
       "merge-fixes", "merge", "postmortem", "process-trees", "remote-dispatch", "review-checkpoint", "runner-lane",
       "runner-jobs", "storage-diagnostics", "whitespace-check", "work-run", "worktree-base", "worktrees",
     ),
@@ -137,7 +137,7 @@ export const TEST_GROUPS: readonly TestGroup[] = [
 export const AUDITED_FILESYSTEM = new Set([
   // Disposable repo, home, database, install, process or server fixtures.
   ...suites(
-    "acceptance-checks", "after-merge-store", "agent-logs", "api-exposure", "api-runners", "attribution", "auto-mode", "cli", "codex-costs",
+    "acceptance-checks", "after-merge-run", "after-merge-store", "agent-logs", "api-exposure", "api-runners", "attribution", "auto-mode", "cli", "codex-costs",
     "command-access", "command-evidence", "command-guard-driver", "costs", "crew-schedules", "decision-races",
     "deps", "deps-copy", "drivers", "fixtures", "follow-up", "goals", "limits", "live-diff", "lookouts",
     "merge", "merge-fetch-retry", "merge-fixes", "overview", "postmortem", "prerequisites", "process-trees",

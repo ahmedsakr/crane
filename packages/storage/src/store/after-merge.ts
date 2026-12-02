@@ -261,6 +261,12 @@ export class AfterMergeStore {
       WHERE id = ? AND status = 'running'`).run(status, now(), error, runId).changes > 0;
   }
 
+  /** A run this factory stopped part way through. */
+  interrupt(runId: string, error: string | null): boolean {
+    return this.db.prepare(`UPDATE after_merge_runs SET status = 'interrupted', finished_at = ?, data = json_set(data, '$.error', ?)
+      WHERE id = ? AND status = 'running'`).run(now(), error, runId).changes > 0;
+  }
+
   interruptRunning(): AfterMergeRun[] {
     const rows = this.db.prepare(`UPDATE after_merge_runs SET status = 'interrupted', finished_at = ?
       WHERE status = 'running' RETURNING ${RUN_COLUMNS}`).all(now()) as RunRow[];

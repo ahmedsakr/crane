@@ -4,6 +4,7 @@ import type { AgentJob } from "@crane/agent-protocol";
 import { worktreesDir } from "@crane/backend-runtime";
 import { retainScreenshots } from "@crane/storage";
 import { runAgent } from "./agent-runner.js";
+import { queueAfterMerge, type AfterMergeRunner } from "./after-merge-run.js";
 import type { DashboardBuilder } from "./dashboard.js";
 import { driverFor } from "./driver-selection.js";
 import { removeWorktree } from "./git.js";
@@ -17,6 +18,8 @@ import type { CrewMember, WorkRunDeps } from "./work-run.js";
 export type MergeRunDeps = Pick<WorkRunDeps, "store" | "drivers" | "agentRunner" | "timeLimitMin" | "log" | "remote"> & {
   /** Builds the dashboard from a merge into Crane's own repo, when this factory does that. */
   dashboard: DashboardBuilder | null;
+  /** Runs a repo's saved after-merge steps. Without one, runs are still queued for the next factory. */
+  afterMerge: AfterMergeRunner | null;
 };
 
 /** One agent landing one approved task. */
@@ -42,6 +45,7 @@ export async function runMerge(deps: MergeRunDeps, run: MergeRun) {
   // Record the outcome before cleaning up: if the merge just updated Crane's own
   // checkout, a dev server may restart any moment.
   recordMerged(deps, run, repo, result);
+  queueAfterMergeSteps(deps, run, repo, result.head);
   await removeWorktree(repo, workdir);
   if (!result.checkoutBehind) await deleteMergedBranch(repo, task.branch);
   // A change to Crane itself: build the dashboard from it, so it shows without anyone running npm run build.
@@ -150,6 +154,17 @@ function recordMerged({ store, log }: MergeRunDeps, { agent, task }: MergeRun, r
     merge: { commit: result.commit, head: result.head, pushedTo: result.pushedTo, checkoutBehind: result.checkoutBehind },
   });
   log(`${agent.name} merged ${task.id}`);
+}
+
+/** The merge has landed, so a failure here is only reported: it must not send the task back. */
+function queueAfterMergeSteps({ store, log, afterMerge }: MergeRunDeps, { task, emit }: MergeRun, repo: Repo, head: string) {
+  try {
+    if (!queueAfterMerge(store, repo.id, task.id, head)) return;
+    emit("note", "After-merge steps queued");
+    afterMerge?.poke();
+  } catch (err) {
+    log(`Couldn't queue after-merge steps for ${task.id}: ${errorMessage(err)}`);
+  }
 }
 
 /** The state of the merge's controller when it failed. */
