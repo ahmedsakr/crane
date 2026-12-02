@@ -9,6 +9,7 @@
     "../../cli-operators.test.ts",
     "../../cli.test.ts",
     "../../runner.test.ts",
+    "../../runners-e2e.test.ts",
     "../../serve-address.test.ts",
     "../../serve.test.ts",
     "../../setup.test.ts",

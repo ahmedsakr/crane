@@ -100,7 +100,8 @@ export const TEST_GROUPS: readonly TestGroup[] = [
   {
     id: "runner-http", kind: "integration", projects: ["@crane/runner", "@crane/http-server", "backend"],
     // A real container against the in-process API and RemoteDriver, plus `crane runner start`'s token handling.
-    suites: suites("runner"),
+    // runners-e2e runs `crane serve` and two `crane runner start` processes end to end.
+    suites: suites("runner", "runners-e2e"),
   },
   {
     id: "web", kind: "web", projects: ["@crane/web"],
@@ -141,7 +142,7 @@ export const AUDITED_FILESYSTEM = new Set([
     "command-access", "command-evidence", "command-guard-driver", "costs", "crew-schedules", "decision-races",
     "deps", "deps-copy", "drivers", "fixtures", "follow-up", "goals", "limits", "live-diff", "lookouts",
     "merge", "merge-fetch-retry", "merge-fixes", "overview", "postmortem", "prerequisites", "process-trees",
-    "queue", "refusal-context", "remote-dispatch", "restart", "retention", "review-checkpoint", "runner", "runner-jobs", "scheduling", "screenshots", "send-back", "serve",
+    "queue", "refusal-context", "remote-dispatch", "restart", "retention", "review-checkpoint", "runner", "runner-jobs", "runners-e2e", "scheduling", "screenshots", "send-back", "serve",
     "store-claims", "store-concurrency", "store-core", "store-runners", "task-context", "tls", "tls-socket", "visual-review",
     "whitespace-check", "worktree-base", "worktrees",
   ),
@@ -149,6 +150,7 @@ export const AUDITED_FILESYSTEM = new Set([
   "test/support/fake-agents.ts",
   "test/support/fixtures.ts",
   "test/support/remote-fixture.ts",
+  "test/support/runners-e2e.ts",
   "test/support/retention-fixture.ts",
   // The root README and manifest are global inputs.
   ...suites("auth-docs", "setup"),

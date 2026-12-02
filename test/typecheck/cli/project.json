@@ -53,6 +53,7 @@
         "{workspaceRoot}/test/cli-operators.test.ts",
         "{workspaceRoot}/test/cli.test.ts",
         "{workspaceRoot}/test/runner.test.ts",
+        "{workspaceRoot}/test/runners-e2e.test.ts",
         "{workspaceRoot}/test/serve-address.test.ts",
         "{workspaceRoot}/test/serve.test.ts",
         "{workspaceRoot}/test/setup.test.ts",
@@ -66,6 +67,7 @@
         "{workspaceRoot}/test/support/fixtures.ts",
         "{workspaceRoot}/test/support/git.ts",
         "{workspaceRoot}/test/support/remote-fixture.ts",
+        "{workspaceRoot}/test/support/runners-e2e.ts",
         "{workspaceRoot}/test/support/tls.ts"
       ],
       "outputs": [],
