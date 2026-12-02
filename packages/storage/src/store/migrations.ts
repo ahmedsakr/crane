@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import type { Report } from "@crane/contracts";
-import { RUNS_SCHEMA, SCHEMA } from "./schema.js";
+import { AFTER_MERGE_SCHEMA, RUNS_SCHEMA, SCHEMA } from "./schema.js";
 import type { Row } from "./rows.js";
 
 export const hasTable = (db: Database.Database, name: string) =>
@@ -22,6 +22,7 @@ export function migrate(db: Database.Database) {
   migrateCostStatus(db);
   migrateRunnerColumns(db);
   addMissingColumns(db, "runs", [["effort", "TEXT"]]);
+  db.exec(AFTER_MERGE_SCHEMA);
 }
 
 /**

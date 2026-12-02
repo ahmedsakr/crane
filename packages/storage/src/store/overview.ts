@@ -60,7 +60,18 @@ function openByRepoCounts(db: Database.Database): Map<string, number> {
 }
 
 type OverviewSource = Pick<Store, "db" | "queuedForAnyone" | "listTaskSummaries" | "listGoalSummaries" |
-  "listAgents" | "listRepos" | "repoTools" | "blockedTools" | "runners">;
+  "listAgents" | "listRepos" | "repoTools" | "blockedTools" | "runners" | "afterMerge">;
+
+function afterMergeSummary(store: OverviewSource, repoId: string): Overview["repos"][number]["afterMerge"] {
+  const { enabled, steps } = store.afterMerge.config(repoId);
+  const proposal = store.afterMerge.latestForRepo(repoId);
+  return {
+    enabled,
+    steps: steps.length,
+    lastRun: store.afterMerge.lastRun(repoId),
+    proposal: proposal ? { id: proposal.id, status: proposal.status } : null,
+  };
+}
 
 export function overview(store: OverviewSource, factory: Overview["factory"], t0: number): Overview {
   const counts = statusCounts(store.db);
@@ -86,7 +97,9 @@ export function overview(store: OverviewSource, factory: Overview["factory"], t0
     recent: store.listTaskSummaries({ status: FINISHED_STATUSES, limit: 8 }),
     agents: store.listAgents(),
     runners: store.runners.listAll(t0).map((runner) => ({ ...runner, label: runnerLabel(runner) })),
-    repos: store.listRepos().map((r) => ({ ...r, openTasks: openByRepo.get(r.id) ?? 0, tools: store.repoTools(r.id) })),
+    repos: store.listRepos().map((r) => ({
+      ...r, openTasks: openByRepo.get(r.id) ?? 0, tools: store.repoTools(r.id), afterMerge: afterMergeSummary(store, r.id),
+    })),
     // One refusal could be a fluke; the same one in a second task is a pattern worth a decision.
     blocked: store.blockedTools({ minTasks: 2 }).slice(0, 5),
   };

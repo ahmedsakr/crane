@@ -3,12 +3,12 @@ import type { Store } from "../store.js";
 import type { Row } from "./rows.js";
 
 // Operator settings, pause state, history retention and post-mortem choices.
-export function getSetting(store: Store, key: string): string | null {
+export function getSetting(store: Pick<Store, "db">, key: string): string | null {
   const r = store.db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as Row | undefined;
   return (r?.value as string) ?? null;
 }
 
-export function setSetting(store: Store, key: string, value: string) {
+export function setSetting(store: Pick<Store, "db">, key: string, value: string) {
   store.db
     .prepare("INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
     .run(key, value);
@@ -53,6 +53,7 @@ export function pruneTaskHistory(store: Store, cutoff: string, days: number): nu
     for (const [id, count] of counts) store.addEvent(id, "note", `Trimmed ${count} routine history events under the ${days}-day retention setting`, {
       retention: { days, cutoff, events: count },
     });
+    store.afterMerge.pruneRunLogs(cutoff);
     return removed.length;
   }).immediate();
 }

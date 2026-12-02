@@ -99,7 +99,7 @@ export interface Overview {
   repos: (Repo & {
     openTasks: number;
     tools: RepoTools;
-    afterMerge?: {
+    afterMerge: {
       enabled: boolean;
       steps: number;
       lastRun: Pick<AfterMergeRun, "id" | "status" | "taskId" | "finishedAt"> | null;

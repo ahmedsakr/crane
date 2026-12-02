@@ -1,6 +1,7 @@
 {
   "extends": "../../../tsconfig.checks.json",
   "files": [
+    "../../after-merge-store.test.ts",
     "../../backend-runtime.test.ts",
     "../../checks.test.ts",
     "../../codex-costs.test.ts",

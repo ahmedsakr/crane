@@ -5,6 +5,7 @@ import { analytics } from "./store/analytics.js";
 import { overview } from "./store/overview.js";
 import { BlockedToolsReader } from "./store/blocked-tools.js";
 import { AccessStore } from "./store/access.js";
+import { AfterMergeStore } from "./store/after-merge.js";
 import { RunnerStore } from "./store/runners.js";
 import { approveGoal, cancelGoal, createGoal, getGoal, goalDetail, goalForTask, listGoals, listGoalSummaries,
   retryGoalTask, reviseGoal, saveGoalPlan, syncGoals, type NewGoal } from "./store/goals.js";
@@ -73,10 +74,12 @@ export { crewSettingKey } from "./store/crew.js";
  * Each domain lives in store/; these methods only delegate to it. Operators,
  * sessions and invites are reached through `access`, containers and their jobs
  * through `runners`, instead of delegates.
+ * Repo after-merge state is reached through `afterMerge`.
  */
 export class Store {
   readonly db: Database.Database;
   readonly access: AccessStore;
+  readonly afterMerge: AfterMergeStore;
   readonly runners: RunnerStore;
   private readonly blockedToolsReader = new BlockedToolsReader();
 
@@ -90,6 +93,7 @@ export class Store {
     this.db.pragma("journal_mode = WAL");
     migrate(this.db);
     this.access = new AccessStore(this.db);
+    this.afterMerge = new AfterMergeStore(this);
     this.runners = new RunnerStore(this.db);
   }
 

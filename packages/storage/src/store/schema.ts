@@ -193,3 +193,48 @@ CREATE TABLE IF NOT EXISTS runs (
 CREATE INDEX IF NOT EXISTS runs_task ON runs(task_id, id);
 CREATE INDEX IF NOT EXISTS runs_finished ON runs(finished_at);
 `;
+
+// Repo history is keyed by the original id even after the repo is disconnected.
+export const AFTER_MERGE_SCHEMA = `
+CREATE TABLE IF NOT EXISTS after_merge_proposals (
+  id TEXT PRIMARY KEY,
+  repo_id TEXT NOT NULL,
+  status TEXT NOT NULL,
+  research_task_id TEXT NOT NULL,
+  data TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS after_merge_proposals_repo ON after_merge_proposals(repo_id);
+CREATE TABLE IF NOT EXISTS after_merge_runs (
+  id TEXT PRIMARY KEY,
+  repo_id TEXT NOT NULL,
+  task_id TEXT NOT NULL,
+  commit_sha TEXT NOT NULL,
+  status TEXT NOT NULL,
+  data TEXT NOT NULL,
+  queued_at TEXT NOT NULL,
+  started_at TEXT,
+  finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS after_merge_runs_repo_status ON after_merge_runs(repo_id, status);
+CREATE INDEX IF NOT EXISTS after_merge_runs_task ON after_merge_runs(task_id);
+CREATE INDEX IF NOT EXISTS after_merge_runs_queued ON after_merge_runs(status) WHERE status = 'queued';
+CREATE TABLE IF NOT EXISTS after_merge_editors (
+  repo_id TEXT NOT NULL,
+  operator_id TEXT NOT NULL REFERENCES operators(id) ON DELETE CASCADE,
+  granted_by TEXT NOT NULL,
+  granted_at TEXT NOT NULL,
+  PRIMARY KEY(repo_id, operator_id)
+);
+CREATE INDEX IF NOT EXISTS after_merge_editors_operator ON after_merge_editors(operator_id);
+CREATE TABLE IF NOT EXISTS after_merge_changes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  repo_id TEXT NOT NULL,
+  ts TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  action TEXT NOT NULL,
+  detail TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS after_merge_changes_repo ON after_merge_changes(repo_id);
+`;
