@@ -20,13 +20,17 @@ const HELP = `Options:
   --setting-sources <sources> Select sources
 `;
 
-const bin = process.argv[1];
+const bin = process.argv[1] ?? "claude";
 const kind = basename(bin);
 const args = process.argv.slice(2);
+/** @param {Record<string, unknown>} entry */
 const record = (entry) => appendFileSync(join(dirname(bin), "calls.jsonl"), `${JSON.stringify({ kind, pid: process.pid, ...entry })}\n`);
+/** @param {string} flag */
 const after = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
+/** @param {unknown} message */
 const say = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 
+/** @param {string} cwd @param {string[]} rest */
 function git(cwd, ...rest) {
   return spawnSync("git", rest, { cwd, encoding: "utf8" }).stdout.trim();
 }
@@ -41,6 +45,7 @@ function runShape() {
   return { cwd: process.cwd(), resume: after("--resume"), readOnly: mode !== "acceptEdits" && mode !== "auto" };
 }
 
+/** @param {string} cwd @param {string[]} files */
 function resolveConflicts(cwd, files) {
   for (const file of files) {
     const kept = readFileSync(join(cwd, file), "utf8").split("\n").filter((line) => !/^(<{7}|={7}|>{7})/.test(line));
@@ -48,25 +53,33 @@ function resolveConflicts(cwd, files) {
   }
 }
 
-/** Remove what a failing `verify.mjs` names; true when it failed. */
+/** Remove what a failing `verify.mjs` names; true when it failed. @param {string} cwd */
 function fixChecks(cwd) {
   if (!existsSync(join(cwd, "verify.mjs"))) return false;
   const run = spawnSync(process.execPath, ["verify.mjs"], { cwd, encoding: "utf8" });
   if (run.status === 0) return false;
-  for (const [, file] of run.stdout.matchAll(/^FIX: remove (\S+)$/gm)) rmSync(join(cwd, file), { force: true });
+  for (const [, file] of run.stdout.matchAll(/^FIX: remove (\S+)$/gm)) rmSync(join(cwd, file ?? ""), { force: true });
   return true;
 }
 
+/** @param {string} cwd @param {string} prompt @returns {string[]} */
 function work(cwd, prompt) {
+  /** @type {Set<string>} */
   const written = new Set();
   for (const [, file, text] of prompt.matchAll(/^FAKE: write (\S+) (.*)$/gm)) {
+    if (!file) continue;
     writeFileSync(join(cwd, file), `${text}\n`);
     written.add(file);
   }
   return [...written];
 }
 
-/** Do the job in `cwd`; returns which kind of job it looked like and what it changed. */
+/**
+ * Do the job in `cwd`; returns which kind of job it looked like and what it changed.
+ * @param {{ cwd: string; readOnly: boolean }} shape
+ * @param {string} prompt
+ * @returns {{ mode: string; changed: string[] }}
+ */
 function act(shape, prompt) {
   if (shape.readOnly) return { mode: "read", changed: [] };
   const unmerged = git(shape.cwd, "diff", "--name-only", "--diff-filter=U").split("\n").filter(Boolean);
@@ -80,11 +93,13 @@ function act(shape, prompt) {
   return { mode: "work", changed: work(shape.cwd, prompt) };
 }
 
+/** @param {string} summary @param {string[]} changed */
 function report(summary, changed) {
   const completion = { status: "completed", reason: "Did what the brief asked", evidence: `Changed ${changed.join(", ") || "nothing"}` };
   return `Done.\n\n\`\`\`crane-report\n${JSON.stringify({ summary, completion, findings: [], changedFiles: changed, visualReview: { required: false, reason: "No UI changed" } })}\n\`\`\``;
 }
 
+/** @param {string} session @param {string} summary @param {string[]} changed */
 function finish(session, summary, changed) {
   if (kind === "codex") {
     say({ type: "item.completed", item: { id: "i1", type: "file_change", changes: changed.map((path) => ({ path, kind: "update" })) } });

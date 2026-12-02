@@ -71,7 +71,7 @@ test("runners end to end: two operators' containers beside the crew, through rev
     return all.filter((r) => r.online && r.drivers.includes("claude-code") && r.drivers.includes("codex")).length === 2;
   }, "both containers to check in with both agents", 90_000, 500);
 
-  const ids: Record<string, string> = {};
+  const ids = { r1: "", k1: "", h1: "", r2: "", k2: "" };
 
   await t.test("each operator's task runs only on their own container, with that container's login", async () => {
     ids.r1 = await create(robin, { title: "Robin's change", brief: "FAKE: write robin.txt robin's change\nFAKE: write shared.txt robin side", runnerId: robinRunner });
@@ -193,7 +193,7 @@ test("runners end to end: two operators' containers beside the crew, through rev
 
   await t.test("cancelling a routed task stops the agent on its container", async () => {
     ids.r2 = await create(robin, { title: "Robin's long job", brief: "FAKE: hang", runnerId: robinRunner });
-    await until(() => runsOn(robinBox, ids.r2!).some((c) => c.mode === "hang"), "Robin's agent to start the long job");
+    await until(() => runsOn(robinBox, ids.r2).some((c) => c.mode === "hang"), "Robin's agent to start the long job");
     const { pid } = runsOn(robinBox, ids.r2).find((c) => c.mode === "hang")!;
     assert.ok(alive(pid));
     await api.ok("POST", `/api/tasks/${ids.r2}/cancel`, { cookie: robin });
@@ -204,9 +204,9 @@ test("runners end to end: two operators' containers beside the crew, through rev
 
   await t.test("an offline container's lease expires, its task waits, and resumes the session when it's back", async () => {
     ids.k2 = await create(kai, { title: "Kai's second change", brief: "FAKE: write kai2.txt second\nFAKE: hang-once", runnerId: kaiRunner, driver: "codex" });
-    await until(() => runsOn(kaiBox, ids.k2!).some((c) => c.mode === "hang"), "Kai's agent to start");
+    await until(() => runsOn(kaiBox, ids.k2).some((c) => c.mode === "hang"), "Kai's agent to start");
     const first = runsOn(kaiBox, ids.k2).find((c) => c.mode === "hang")!;
-    await until(() => !!s.store.runners.openJobFor(ids.k2!)?.sessionId, "the session to reach Crane");
+    await until(() => !!s.store.runners.openJobFor(ids.k2)?.sessionId, "the session to reach Crane");
     const job = s.store.runners.openJobFor(ids.k2)!;
     // The container goes silent, and Crane's clock is moved past its lease and the offline threshold.
     kaiBox.process.child.kill("SIGSTOP");
@@ -216,7 +216,7 @@ test("runners end to end: two operators' containers beside the crew, through rev
       s.store.runners.touch(kaiRunner, iso(Date.now() - (RUNNER_LIMITS.offlineAfterSeconds + 30) * 1000));
       await until(() => s.store.runners.job(job.id)?.state === "expired", "the lease to expire", 30_000);
       // The run retries once, sending a fresh job that resumes the session; it waits for the container.
-      await until(() => !!s.store.runners.openJobFor(ids.k2!), "the retry to be sent", 30_000);
+      await until(() => !!s.store.runners.openJobFor(ids.k2), "the retry to be sent", 30_000);
       await delay(3000);
       const waiting = s.store.runners.openJobFor(ids.k2)!;
       assert.notEqual(waiting.id, job.id);
