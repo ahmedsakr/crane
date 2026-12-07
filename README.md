@@ -358,7 +358,7 @@ The dashboard can do everything here except three things, which only the host ca
 
 ### Reaching the dashboard from another machine
 
-Crane listens on loopback unless you tell it otherwise. There are three safe ways to use it from somewhere else.
+Crane listens on loopback unless you tell it otherwise. There are three safe ways to use it from somewhere else. Before putting it on a public URL, read [the security model for public hosting](docs/security.md): what each request goes through, who to make an operator, and a hardening checklist.
 
 **Option 1: an SSH tunnel.** Nothing on the host changes. From your own machine:
 
