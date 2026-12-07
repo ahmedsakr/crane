@@ -164,4 +164,7 @@ These records are agent evidence and do not replace Crane's external review or m
 ## Related
 
 - [Security model](../security.md): what admins and operators can do.
-- [Crane's README](../../README.md): connecting repos, containers and every CLI command.
+- [Repos](repos.md): connect the codebases your crew works on.
+- [Containers](containers.md): run tasks on your own machine instead of the crew.
+- [Storage retention](configuration.md#storage-retention): also set on the Crew page.
+- [CLI](cli.md#crew-and-agents): every crew command.

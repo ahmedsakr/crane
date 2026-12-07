@@ -387,7 +387,7 @@ but the `browser` field shows when two images came from different versions.
 ### Task activity browser review
 
 Confirm the review owner before queueing the task as described in
-[Visual review before approval](../README.md#visual-review-before-approval).
+[Hand off browser interaction checks](guide/visual-review.md#hand-off-browser-interaction-checks).
 The named operator or approved runner runs this from a clean, disposable
 checkout of the full candidate SHA shown in **Visual review** or
 `crane show <id>`, with installed dependencies, Chromium, and permission to
@@ -463,7 +463,7 @@ npm run build:packages && node --import tsx test/auth-e2e.test.ts
 ```
 
 The separate `node --import tsx test/auth-docs.test.ts` check exercises the
-README's command help and scans secrets in a persistent home without sockets.
+operators guide's command help and scans secrets in a persistent home without sockets.
 The broader command behavior is covered by `test/cli-operators.test.ts` and
 `test/api-exposure.test.ts`. A passing subset does not establish the socket
 suite's result. Codex's restricted sandbox defers the socket suite to Crane's
@@ -525,7 +525,7 @@ them:
 | Complete `test/limits.test.ts` | Claude Code stand-in CLI tests require piped child stdio. |
 | Complete `test/drivers.test.ts` | Codex stand-in CLI tests require piped child stdio. |
 | Complete `test/restart.test.ts` | Includes a Claude Code stand-in CLI resume test requiring piped child stdio. |
-| `npm run screenshot` and `npm run screenshot:matrix` | Require local servers and Chromium; follow the separate [visual review handoff](../README.md#visual-review-before-approval). |
+| `npm run screenshot` and `npm run screenshot:matrix` | Require local servers and Chromium; follow the separate [visual review handoff](guide/visual-review.md#hand-off-browser-interaction-checks). |
 
 The three mixed suites contain useful pure or simulated tests too, but running
 the complete file directly still starts incompatible subprocess tests. Leave

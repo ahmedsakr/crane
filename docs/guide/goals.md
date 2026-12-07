@@ -176,8 +176,9 @@ scratch goal. Real Claude/Codex research and a complete multi-agent delivery sti
 need validation with installed, authenticated CLIs outside the sandbox.
 
 Before approval or merge, record the candidate commit, reviewed views and sizes,
-and screenshot paths in the task's approval note or review record. Alternatively,
-the operator may record an explicit waiver with its reason and unreviewed scope.
+and screenshot paths in the task's [visual review](visual-review.md); an approval
+note doesn't count. Alternatively, the operator may record an explicit waiver
+there with its reason and unreviewed scope.
 An agent cannot grant that waiver or mark inspection complete. Crane retains up
 to 12 images attached to a task; select representative images for attachments if
 needed and keep the complete inspection record with the approval.
@@ -187,4 +188,5 @@ needed and keep the complete inspection record with the approval.
 ## Related
 
 - [Getting started](getting-started.md)
-- [Visual review before approval](../../README.md#visual-review-before-approval)
+- [Giving instructions](tasks.md)
+- [Visual review before approval](visual-review.md)

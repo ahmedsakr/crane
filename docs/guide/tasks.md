@@ -159,4 +159,7 @@ A task that belongs to a goal is retried from the goal instead, which keeps the 
 ## Related
 
 - [Review and merge](reviewing.md): what to do once the agent finishes.
+- [Goals](goals.md): plan an outcome that takes several tasks.
+- [Crew](crew.md#choose-agents-and-models): which agent and model runs your tasks.
+- [Containers](containers.md#send-work-to-the-container): run a task on your own sign-ins.
 - [Security](../security.md): what agents can and can't do while they work.
