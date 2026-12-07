@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +11,8 @@ import { Store } from "@crane/storage";
 import { createActivityReview } from "../scripts/fixture/activity-review.ts";
 import { FIXTURE, FIXTURE_NODE_ARGS, createFixtureHome, fixedClockSource, fixtureEnv, isFixtureHome, seededRandom } from "../scripts/fixture/fixture.ts";
 import { matrixCells, parseMatrix } from "../scripts/fixture/matrix.ts";
-import { diffPngs, readPng, readPngMetadata, withPngMetadata } from "../scripts/fixture/png.ts";
+import { diffPngs, readPng, readPngMetadata, withPngMetadata, withoutPngMetadata } from "../scripts/fixture/png.ts";
+import { captureArgs, parseDocsImages } from "../scripts/docs-images.ts";
 import { incomparable } from "../scripts/screenshot-matrix.ts";
 import { temporaryRoot } from "./support/fixtures.ts";
 
@@ -198,6 +199,7 @@ test("screenshot fixture: metadata survives inside the PNG and leaves its pixels
   assert.deepEqual(readPngMetadata(tagged), meta);
   assert.equal(readPngMetadata(image), null);
   assert.equal(diffPngs(readPng(tagged), readPng(image)).differing, 0);
+  assert.deepEqual(withoutPngMetadata(tagged), image);
   assert.deepEqual(tagged.subarray(0, 8), image.subarray(0, 8), "it's still a PNG to anything that checks the signature");
 });
 
@@ -228,4 +230,37 @@ test("screenshot fixture: a matrix fixes one framing across its sizes and media"
     { ...valid, sizes: ["wide"] },
     { ...valid, media: ["dark"] },
   ]) assert.throws(() => parseMatrix(JSON.stringify(broken)), JSON.stringify(broken));
+});
+
+test("docs images: the committed manifest is valid and each image exists", () => {
+  const entries = parseDocsImages(readFileSync("scripts/docs-images.json", "utf8"));
+  for (const { name } of entries) assert.ok(readPng(readFileSync(`docs/images/${name}.png`)).width, name);
+});
+
+test("docs images: the manifest refuses unsafe names, duplicates, unknown sizes and steps", () => {
+  const entry = { name: "home", path: "/", size: "1280x800", steps: [["wait-for", ".slab"]] };
+  const parse = (...entries: object[]) => parseDocsImages(JSON.stringify(entries));
+  assert.deepEqual(parse(entry), [entry]);
+  for (const name of ["../home", "a/b", "Home", "home.png", "-home", "", 3]) assert.throws(() => parse({ ...entry, name }), /name must be/);
+  assert.throws(() => parse(entry, entry), /Entry 2 \(home\): the name is already used/);
+  assert.throws(() => parse({ ...entry, size: "800x600" }), /size must be one of/);
+  assert.throws(() => parse({ ...entry, path: "tasks" }), /path must start/);
+  for (const steps of [[["shot", "/tmp/x.png"]], [["click"]], [["click", ""]], "click"]) assert.throws(() => parse({ ...entry, steps }), /steps must be/);
+  assert.throws(() => parse({ ...entry, media: ["dark"] }), /media must be/);
+  assert.throws(() => parse({ ...entry, signIn: "yes" }), /signIn must be/);
+  assert.throws(() => parse({ ...entry, sizes: "1280x800" }), /unknown key sizes/);
+  assert.throws(() => parse(), /non-empty list/);
+  assert.throws(() => parseDocsImages("[null]"), /not an object/);
+});
+
+test("docs images: captures use the light fixture unless an entry says otherwise or needs sign-in", () => {
+  const entry = { name: "home", path: "/", size: "390x844", steps: [["click", ".a"]] as [string, string][] };
+  assert.deepEqual(captureArgs(entry, "out.png"),
+    ["/", "--fixture", "--size", "390x844", "--media", "prefers-color-scheme=light", "--click", ".a", "--out", "out.png"]);
+  const dark = captureArgs({ ...entry, media: ["prefers-color-scheme=dark"] }, "out.png").join(" ");
+  assert.match(dark, /prefers-color-scheme=dark/);
+  assert.doesNotMatch(dark, /light/);
+  const signedIn = captureArgs({ ...entry, signIn: true }, "out.png");
+  assert.ok(!signedIn.includes("--fixture"));
+  assert.ok(["--operator", "--password", "--sign-in", "prefers-reduced-motion=reduce"].every((arg) => signedIn.includes(arg)));
 });

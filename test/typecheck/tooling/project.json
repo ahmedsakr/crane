@@ -68,6 +68,7 @@
         "{workspaceRoot}/scripts/changes.ts",
         "{workspaceRoot}/scripts/check-partitions.ts",
         "{workspaceRoot}/scripts/check-workspace-links.mjs",
+        "{workspaceRoot}/scripts/docs-images.ts",
         "{workspaceRoot}/scripts/fixture/activity-review.ts",
         "{workspaceRoot}/scripts/fixture/fixture.ts",
         "{workspaceRoot}/scripts/fixture/matrix.ts",

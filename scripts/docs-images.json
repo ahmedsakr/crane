@@ -1,0 +1,149 @@
+[
+  {
+    "name": "home",
+    "path": "/",
+    "size": "1280x1765",
+    "steps": [["wait-for", "#on-site"], ["sleep", "1000"]]
+  },
+  {
+    "name": "home-phone",
+    "path": "/",
+    "size": "390x844",
+    "steps": [["wait-for", ".slab"]]
+  },
+  {
+    "name": "instruct",
+    "path": "/?instruct=Fix%20the%20flaky%20checkout%20tests%20in%20payments-api",
+    "size": "1280x800",
+    "steps": [
+      ["wait-for", "#instruct-text"],
+      ["eval", "document.querySelector('#instruct-text').spellcheck = false"],
+      ["sleep", "800"]
+    ]
+  },
+  {
+    "name": "tasks-queue",
+    "path": "/tasks",
+    "size": "1280x800",
+    "steps": [["wait-for", ".rows a.row"]]
+  },
+  {
+    "name": "task-review",
+    "path": "/tasks",
+    "size": "1280x2250",
+    "steps": [
+      ["wait-for", ".rows a.row"],
+      ["eval", "[...document.querySelectorAll('a.row')].find((a) => a.textContent.includes('Extract the payments client')).click()"],
+      ["wait-for", ".finding"]
+    ]
+  },
+  {
+    "name": "task-follow-up",
+    "path": "/tasks",
+    "size": "1280x800",
+    "steps": [
+      ["wait-for", ".rows a.row"],
+      ["eval", "[...document.querySelectorAll('a.row')].find((a) => a.textContent.includes('Extract the payments client')).click()"],
+      ["wait-for", ".finding-actions button"],
+      ["click", ".finding-actions button[aria-expanded]"],
+      ["wait-for", ".follow-up-form select"],
+      ["eval", "window.scrollTo(0, document.querySelector('.finding').closest('section').getBoundingClientRect().top + scrollY - 60)"]
+    ]
+  },
+  {
+    "name": "goal-plan",
+    "path": "/goals",
+    "size": "1280x1100",
+    "steps": [
+      ["wait-for", "a[href^='/goals/']"],
+      ["eval", "[...document.querySelectorAll(\"a[href^='/goals/']\")].find((a) => a.textContent.includes('save a cart')).click()"],
+      ["wait-for", "[data-goal-action='approve']"]
+    ]
+  },
+  {
+    "name": "goal-progress",
+    "path": "/goals",
+    "size": "1280x800",
+    "steps": [
+      ["wait-for", "a[href^='/goals/']"],
+      ["eval", "[...document.querySelectorAll(\"a[href^='/goals/']\")].find((a) => a.textContent.includes('payments service is down')).click()"],
+      ["wait-for", ".goal-head"]
+    ]
+  },
+  {
+    "name": "crew",
+    "path": "/crew",
+    "size": "1280x800",
+    "steps": [["wait-for", ".crew-row"]]
+  },
+  {
+    "name": "crew-member",
+    "path": "/crew",
+    "size": "1280x800",
+    "steps": [["click", "[aria-label='Hoist: open details']"], ["wait-for", "[aria-label='Maintenance role for Hoist']"]]
+  },
+  {
+    "name": "repos",
+    "path": "/repos",
+    "size": "1280x800",
+    "steps": [["wait-for", ".repo-row"]]
+  },
+  {
+    "name": "repo-after-merge",
+    "path": "/repos",
+    "size": "1280x800",
+    "steps": [["click", "[aria-label='After merge for storefront']"], ["wait-for", "[aria-label='Saved steps']"], ["sleep", "800"]]
+  },
+  {
+    "name": "repo-checks",
+    "path": "/repos",
+    "size": "1280x800",
+    "steps": [
+      ["click", "[aria-label='Checks for payments-api']"],
+      ["wait-for", "textarea:not(:disabled)"],
+      ["click", "textarea"],
+      ["type", "npm run typecheck\nnpm test"]
+    ]
+  },
+  {
+    "name": "analytics",
+    "path": "/analytics",
+    "size": "1280x800",
+    "steps": [["sleep", "1000"]]
+  },
+  {
+    "name": "operators",
+    "path": "/operators",
+    "size": "1280x800",
+    "signIn": true,
+    "steps": [
+      ["click", ".page-head .btn-primary"],
+      ["click", "input[name='name']"],
+      ["type", "Kai"],
+      ["click", "button[form]"],
+      ["wait-for", ".operator-link"],
+      ["eval", "[...document.querySelectorAll('button')].find((el) => el.textContent.includes('Done')).click()"],
+      ["sleep", "1000"]
+    ]
+  },
+  {
+    "name": "account-containers",
+    "path": "/",
+    "size": "1280x800",
+    "signIn": true,
+    "steps": [
+      ["click", ".account-button"],
+      ["click", "[role='menuitem']"],
+      ["wait-for", ".account-link"],
+      ["eval", "[...document.querySelectorAll('.account-link')].find((el) => el.textContent.includes('Containers')).click()"],
+      ["wait-for", ".sheet-pane-foot .btn-primary"],
+      ["click", ".sheet-pane-foot .btn-primary"],
+      ["click", "input[placeholder='Laptop']"],
+      ["type", "Robin's laptop"],
+      ["click", "button[form]"],
+      ["wait-for", ".operator-link"],
+      ["eval", "[...document.querySelectorAll('button')].find((el) => el.textContent.includes('Done')).click()"],
+      ["sleep", "1000"]
+    ]
+  }
+]

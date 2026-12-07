@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
 export const FIXTURE = {
-  version: 2,
+  version: 3,
   clock: "2026-01-15T16:00:00.000Z",
   timeZone: "UTC",
   locale: "en-US",
@@ -89,9 +89,12 @@ export function fixedClockSource(iso: string): string {
   })();`;
 }
 
-/** Source that turns off the motion reduced-motion leaves running, and the blinking caret. */
+/**
+ * Source that turns off the motion reduced-motion leaves running, and the blinking caret. A constructed
+ * stylesheet, because the dashboard's Content-Security-Policy refuses an injected style element.
+ */
 export const STILL_PAGE_SOURCE = `addEventListener("DOMContentLoaded", () => {
-  const style = document.createElement("style");
-  style.textContent = "*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; scroll-behavior: auto !important; }";
-  document.head.append(style);
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync("*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; scroll-behavior: auto !important; }");
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 });`;
