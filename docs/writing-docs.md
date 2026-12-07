@@ -71,10 +71,8 @@ Tables of every command, flag or setting belong in `docs/guide/cli.md` and `docs
 
 These pictures were captured ahead of the guides that will show them. When a guide shows one, remove it from this list, and remove the section once the list is empty.
 
-- Home: [wide](images/home.png), [phone](images/home-phone.png)
-- Instructions and tasks: [instruct](images/instruct.png), [queue](images/tasks-queue.png)
-- Review: [task waiting for review](images/task-review.png), [follow-up on a finding](images/task-follow-up.png)
-- Goals: [plan](images/goal-plan.png), [progress](images/goal-progress.png)
-- Crew: [list](images/crew.png), [member](images/crew-member.png)
-- Repos: [list](images/repos.png), [checks](images/repo-checks.png), [after merge](images/repo-after-merge.png)
-- Account and spend: [analytics](images/analytics.png), [operators](images/operators.png), [containers](images/account-containers.png)
+- Review: [follow-up on a finding](images/task-follow-up.png)
+- Goals: [progress](images/goal-progress.png)
+- Crew: [member](images/crew-member.png)
+- Repos: [checks](images/repo-checks.png), [after merge](images/repo-after-merge.png)
+- Account: [operators](images/operators.png), [containers](images/account-containers.png)
