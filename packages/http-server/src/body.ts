@@ -1,6 +1,11 @@
+/** Account details, credentials and invite tokens. */
+export const ACCOUNT_JSON_BYTES = 16 * 1024;
+/** Operator payloads that can include briefs, plans, prompts and other free-form text. */
+export const OPERATOR_JSON_BYTES = 1024 * 1024;
+
 /** Empty bodies use action defaults; malformed or non-object JSON must never trigger a decision. */
-export async function optionalJsonObject<T extends object>(request: Request): Promise<T> {
-  return parseJsonObject<T>(await request.text());
+export function optionalJsonObject<T extends object>(request: Request, maxBytes = OPERATOR_JSON_BYTES): Promise<T> {
+  return boundedJsonObject<T>(request, maxBytes);
 }
 
 export function parseJsonObject<T extends object>(text: string): T {
@@ -38,4 +43,9 @@ export function boundedBody(request: Request, maxBytes: number): Response {
 
 export async function boundedJsonObject<T extends object>(request: Request, maxBytes: number): Promise<T> {
   return parseJsonObject<T>(await boundedBody(request, maxBytes).text());
+}
+
+/** For routes whose existing JSON contract requires a body or accepts values such as arrays. */
+export async function boundedJson<T = unknown>(request: Request, maxBytes = OPERATOR_JSON_BYTES): Promise<T> {
+  return (await boundedBody(request, maxBytes).json()) as T;
 }

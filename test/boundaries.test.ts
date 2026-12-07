@@ -347,6 +347,15 @@ test("responsibilities: the page check catches cross-page imports", () => {
   assert.deepEqual(pageImportViolations("App.tsx", 'import { Home } from "./pages/Home";'), []);
 });
 
+test("boundaries: API route source never uses Hono's unbounded JSON reader", () => {
+  const routes = join(httpSrc, "routes");
+  const files = filesUnder(routes, /\.(?:[cm]?[jt]s|[jt]sx)$/);
+  assert.ok(files.includes("auth.ts"));
+  for (const file of files) {
+    assert.doesNotMatch(read(routes, file), /\bc\s*\.\s*req\s*\.\s*(?:raw\s*\.\s*)?json\s*[<(]/, file);
+  }
+});
+
 test("responsibilities: CLI commands and API routes change state only through OperatorActions", () => {
   const files = [
     ...filesUnder(join(src, "cli", "commands")).map((f) => `cli/commands/${f}`),

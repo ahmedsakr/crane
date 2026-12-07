@@ -3,7 +3,7 @@ import { describeClient, normalizeUsername } from "@crane/contracts";
 import { WRONG_CURRENT_PASSWORD } from "@crane/factory/actions";
 import { clearSessionCookie, sessionToken, setSessionCookie } from "../auth.js";
 import type { ApiAccess } from "../auth.js";
-import { optionalJsonObject } from "../body.js";
+import { ACCOUNT_JSON_BYTES, optionalJsonObject } from "../body.js";
 import { TooManyAttempts } from "../sign-in-limit.js";
 import type { RouteDeps } from "./deps.js";
 
@@ -49,7 +49,7 @@ function registerSignInRoutes(api: Hono, { actions, access }: RouteDeps): void {
   const status = (token: string | undefined) => actions.authStatus(token, { exposed: access.exposed });
   api.get("/auth/session", (c) => c.json(status(sessionToken(c))));
   api.post("/auth/sign-in", async (c) => {
-    const credentials = await optionalJsonObject<Credentials>(c.req.raw);
+    const credentials = await optionalJsonObject<Credentials>(c.req.raw, ACCOUNT_JSON_BYTES);
     const previous = sessionToken(c);
     const signed = await limitedSignIn(access, c, credentials);
     // The device's old session would otherwise stay signed in, unseen, until it expired.
@@ -82,12 +82,12 @@ function registerAccountRoutes(api: Hono, { actions, access }: RouteDeps): void 
     return c.json(actions.listMySessions(token));
   });
   api.post("/auth/me/password", async (c) => {
-    const { current, next } = await optionalJsonObject<{ current?: unknown; next?: unknown }>(c.req.raw);
+    const { current, next } = await optionalJsonObject<{ current?: unknown; next?: unknown }>(c.req.raw, ACCOUNT_JSON_BYTES);
     await limitedPasswordChange(access, c, current, next);
     return c.json({ ok: true });
   });
   api.post("/auth/me/name", async (c) => {
-    const { name } = await optionalJsonObject<{ name?: unknown }>(c.req.raw);
+    const { name } = await optionalJsonObject<{ name?: unknown }>(c.req.raw, ACCOUNT_JSON_BYTES);
     return c.json(actions.renameMe(sessionToken(c), name));
   });
 }

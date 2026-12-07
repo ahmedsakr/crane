@@ -7,7 +7,7 @@ import { readScreenshot } from "@crane/storage";
 import { draftTask } from "@crane/factory/instruct";
 import { diffForTask } from "@crane/factory/diff";
 import { admit } from "../auth.js";
-import { optionalJsonObject } from "../body.js";
+import { boundedJson, optionalJsonObject } from "../body.js";
 import type { RouteDeps } from "./deps.js";
 import { taskPayloads } from "./task-payloads.js";
 
@@ -107,12 +107,12 @@ export function registerTaskRoutes(api: Hono, deps: RouteDeps): void {
   });
   api.get("/tasks/:id/stream", (c) => eventStream(deps, c, c.req.param("id")));
   api.post("/instruct/draft", async (c) => {
-    const { text } = await c.req.json<{ text: string }>();
+    const { text } = await boundedJson<{ text: string }>(c.req.raw);
     const draft: TaskDraft = draftTask(text ?? "", store.listRepos(), { lastRepoId: store.getSetting("last_repo") });
     return c.json(draft);
   });
   api.post("/tasks", async (c) => {
-    const body = await c.req.json<NewTask>();
+    const body = await boundedJson<NewTask>(c.req.raw);
     return c.json(taskPayloads(actions)(actions.createTask(body)), 201);
   });
 }

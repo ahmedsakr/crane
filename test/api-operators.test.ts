@@ -291,6 +291,33 @@ test("operators: repeated bad tokens wait with 429, per client and overall, apar
   } finally { store.close(); }
 });
 
+test("operators: oversized invite checks and accepts leave sessions, links and failure budgets intact", async () => {
+  const { store, log, actions, app } = await setup();
+  try {
+    const { token } = actions.inviteOperator(HOST, { role: "operator" });
+    const body = { token, username: "kim", name: "Kim", password: PASSWORD };
+    const paths = ["/api/auth/invites/check", "/api/auth/invites/accept"];
+    const invitesBefore = actions.listInvites(HOST);
+    const operatorsBefore = actions.listOperators();
+    for (const path of paths) {
+      for (const suppliedToken of [token, "invalid-token"]) {
+        const res = await call(app, "POST", path, { body: { ...body, token: suppliedToken, padding: "é".repeat(8 * 1024) } });
+        assert.equal(res.headers.get("set-cookie"), null);
+        assert.deepEqual(await json(res, 413), { error: "Request body is too large" });
+      }
+    }
+    assert.deepEqual(actions.listAllSessions(HOST), []);
+    assert.deepEqual(actions.listOperators(), operatorsBefore);
+    assert.deepEqual(actions.listInvites(HOST), invitesBefore);
+    assert.deepEqual(log, []);
+
+    for (let i = 0; i < 5; i++) assert.equal((await check(app, `guess-${i}`)).status, 401);
+    assert.equal((await check(app, token)).status, 429);
+    assert.equal((await check(app, token, { client: "10.0.0.2" })).status, 200);
+    assert.equal((await accept(app, body, { client: "10.0.0.2" })).status, 200);
+  } finally { store.close(); }
+});
+
 test("operators: tokens never go in a path or query string", async () => {
   const { store, app } = await setup();
   try {
