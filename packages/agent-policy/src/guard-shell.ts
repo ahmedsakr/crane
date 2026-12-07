@@ -173,10 +173,17 @@ export function scanCommands(raw: string, ctx: GuardContext): ScannedCommand[] {
   return [...parts, ...scanTokens(loose, ctx, (token) => shellText.some(({ start, end }) => start <= token.start && token.start < end))];
 }
 
-/** Scan at every word, including strings, heredocs, substitutions and wrapper arguments. */
+// `scheme://…` or `host.tld/…` (also `git@host:…`, and `host\.tld` in a search pattern).
+const URL_WORD = /^(?:[a-z][a-z0-9+.-]*:\/\/|(?:[\w.-]+@)?(?:[a-z0-9-]+\\?\.)+[a-z]{2,}[/:])/i;
+
+/**
+ * Scan at every word, including strings, heredocs, substitutions and wrapper arguments.
+ * A repository URL after the first word is data, though it may end in a program's name.
+ */
 export function candidates(part: TokenizedCommand): TokenizedCommand[] {
   const out: TokenizedCommand[] = [];
   for (let i = 0; i < part.words.length; i++) {
+    if (i > 0 && URL_WORD.test(part.words[i]!)) continue;
     const program = executable(part.words[i]!);
     if (!PROGRAMS.has(program) && !program.startsWith("mkfs")) continue;
     const words = part.words.slice(i);
