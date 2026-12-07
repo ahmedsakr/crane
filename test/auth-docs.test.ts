@@ -2,7 +2,10 @@ import "../src/application.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CommanderError, type Command } from "commander";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { SESSION_LIFETIME_MS } from "@crane/factory/actions";
+import { PUBLIC_ROUTES } from "../packages/http-server/src/auth.js";
+import { FIRST_WAIT_MS, LIMIT_WINDOW_MS, MAX_WAIT_MS } from "../packages/http-server/src/sign-in-limit.js";
 import { buildProgram } from "../src/cli/program.js";
 import { createCliContext, hostActor } from "../src/cli/context.js";
 import { Store } from "@crane/storage";
@@ -82,4 +85,21 @@ test("auth persistence: CLI bootstrap and access actions leave no plaintext secr
   assertSecretFree(log, secrets);
   await close(); // Also scan the checkpointed crane.db after the last connection closes.
   assertSecretFree(log, secrets);
+});
+
+test("security docs: cite files that exist, list every public route, match the limits and are linked", () => {
+  const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  const security = read("docs/security.md");
+  const cited = [...security.matchAll(/`((?:packages|src|test)\/[^`\s]+\.ts)`/g)].map((match) => match[1]!);
+  assert.ok(cited.length >= 15, `docs/security.md cites ${cited.length} source files`);
+  for (const path of cited) assert.ok(existsSync(new URL(`../${path}`, import.meta.url)), `${path} exists`);
+  for (const route of PUBLIC_ROUTES) assert.ok(security.includes(`\`${route}\``), `${route} is described`);
+  for (const name of ["secureResponses", "refuseUntrusted", "requireSignIn", "requireRunner"]) assert.ok(security.includes(name), name);
+  assert.equal(SESSION_LIFETIME_MS, 30 * 24 * 3600_000);
+  assert.match(security, /at most 30 days and end after 7 days without use/);
+  assert.deepEqual([LIMIT_WINDOW_MS, FIRST_WAIT_MS, MAX_WAIT_MS], [15 * 60_000, 30_000, 15 * 60_000]);
+  assert.match(security, /15-minute window/);
+  assert.match(security, /30-second wait that doubles with each further failure, up to 15 minutes/);
+  assert.match(read("README.md"), /\]\(docs\/security\.md\)/);
+  assert.match(read("docs/architecture.md"), /\]\(security\.md\)/);
 });
