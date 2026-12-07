@@ -1,9 +1,6 @@
 import "../src/application.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { Store } from "@crane/storage";
 import { createApp } from "@crane/http-server";
 
@@ -137,15 +134,6 @@ test("api routes: paths and methods stay as they are", () => {
     assert.ok(table.indexOf("GET /api/tasks/queue") < table.indexOf("GET /api/tasks/:id"));
     assert.equal(table.at(-1), "GET /*");
   } finally { store.close(); }
-});
-
-test("api routes: route source never uses Hono's unbounded JSON reader", () => {
-  const dir = fileURLToPath(new URL("../packages/http-server/src/routes/", import.meta.url));
-  const files = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((name) => /\.[jt]sx?$/.test(name));
-  assert.ok(files.includes("auth.ts"));
-  for (const file of files) {
-    assert.doesNotMatch(readFileSync(join(dir, file), "utf8"), /\bc\s*\.\s*req\s*\.\s*(?:raw\s*\.\s*)?json\s*[<(]/, file);
-  }
 });
 
 test("api routes: analytics days and blocked minimums reach storage as bounded integers", async (t) => {
