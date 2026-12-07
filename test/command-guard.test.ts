@@ -293,6 +293,21 @@ test("guard: dangerous tokens remain visible in quotes, heredocs, substitutions 
   }
 });
 
+test("guard: a repository URL ending in a program name is search text, not that program", () => {
+  // The first command is #24299's shape: the URL read as `crane web/src`.
+  for (const command of [
+    'sed -n 150,300p scripts/test-groups.ts; grep -rn "github.com/ahmedsakr/crane" web/src',
+    "grep -rn 'github\\.com/ahmedsakr/crane' web/src",
+    "grep -rn https://github.com/ahmedsakr/crane web/src",
+    "grep -rn git@github.com:ahmedsakr/crane docs",
+    "rg 'docs.example.org/tools/sudo' docs",
+  ]) assert.equal(classify(command).decision, "allow", command);
+  for (const command of [
+    "/usr/local/bin/crane approve t-1", "node_modules/.bin/crane approve t-1", "./crane approve t-1",
+    "timeout 5 ../tools/crane approve t-1", "env X=1 .bin/crane approve t-1", "xargs release-1.2/bin/crane approve",
+  ]) assert.equal(classify(command).category, "operator-actions", command);
+});
+
 test("guard: literal Git commit messages retain their data provenance", () => {
   // Event 37956's compound-command shape and co-author trailer; classify only,
   // never execute the Git mutations in this regression fixture.
