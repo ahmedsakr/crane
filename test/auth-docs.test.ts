@@ -30,8 +30,12 @@ test("auth runbook: serve, start, operators and auth help cover every documented
     return out.join("");
   };
   try {
-    const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
-    const sections = readme.split("### Operators and sign-in\n")[1]!.split("## Configuration\n")[0]!;
+    const guide = readFileSync(new URL("../docs/guide/operators-and-access.md", import.meta.url), "utf8");
+    for (const heading of ["## Operators and sign-in\n", "## Reaching the dashboard from another machine\n", "## Related\n"]) {
+      assert.ok(guide.includes(heading), `the guide keeps ${heading.trim()}`);
+    }
+    assert.match(guide, /\]\(\.\.\/security\.md\)/);
+    const sections = guide.split("## Related\n")[0]!;
     const serve = await help("serve");
     const start = await help("start");
     for (const flag of ["--host", "--public-url", "--trust-proxy", "--allow-insecure-http", "--tls-cert", "--tls-key"]) {

@@ -74,4 +74,4 @@ These pictures were captured ahead of the guides that will show them. When a gui
 - Goals: [progress](images/goal-progress.png)
 - Crew: [member](images/crew-member.png)
 - Repos: [checks](images/repo-checks.png), [after merge](images/repo-after-merge.png)
-- Account: [operators](images/operators.png), [containers](images/account-containers.png)
+- Account: [containers](images/account-containers.png)
