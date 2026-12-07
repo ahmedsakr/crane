@@ -56,7 +56,7 @@ When the run finishes and the repository checks pass, the task goes straight to 
 - A review check that doesn't pass holds it for your review, with the check named.
 - A merge that can't land still comes back to you.
 - A task with no branch waits for review.
-- [Completion holds](#completion-statuses-and-holds) and unmet [acceptance criteria](../../README.md#prerequisites-and-acceptance-criteria) still wait for you.
+- [Completion holds](#completion-statuses-and-holds) and unmet [acceptance criteria](tasks.md#how-acceptance-is-judged) still wait for you.
 
 **Undo pre-approval** works until the run hands the task over, and withdraws the visual waiver authorization too. Investigate-only tasks can't be pre-approved, and **Run again** doesn't carry a pre-approval over to the new task.
 
@@ -111,6 +111,9 @@ A **Post-mortem** is a read-only task that looks back at a merged one and recomm
 A skipped post-mortem leaves a note on the merged task explaining why.
 
 It runs in the same repository and reviews the original brief, final report and recorded activity. Crane reads the history from the merged task when the review starts, so the post-mortem's own brief is one line. Large histories are bounded and omissions are marked. Findings appear in the usual task report and review flow in the CLI and dashboard. The review uses a fresh session, consumes agent usage, and can be cancelled like any other task. Any active member can run it unless you name who can. Post-mortems never change code or permissions automatically, and are queued only after a successful merge.
+
+Change when they run, what they cost and who runs them in [Crew](crew.md#choose-when-post-mortems-run).
+
 ## Details
 
 ### Completion statuses and holds
@@ -155,13 +158,13 @@ screenshots: [{ "path": ".crane/screenshots/view.png", "caption": "Updated view 
 
 If browser tools are unavailable or blocked, including in Codex's sandbox, the agent must explain the missing screenshots and remaining visual validation in its summary. Crane does not bypass those restrictions to capture them.
 
-On a [container](../../README.md#containers), the agent captures with the container's own browser, and the container uploads the report's screenshots with its result under the same limits. A container without a browser reports missing captures the same way.
+On a [container](containers.md), the agent captures with the container's own browser, and the container uploads the report's screenshots with its result under the same limits. A container without a browser reports missing captures the same way.
 
 </details>
 
 ## Related
 
 - [Visual review](visual-review.md): inspect or waive UI changes before they merge.
-- [Prerequisites and acceptance criteria](../../README.md#prerequisites-and-acceptance-criteria): gates that hold a task before it starts or merges.
+- [Prerequisites and acceptance criteria](tasks.md#add-prerequisites-and-acceptance-criteria): gates that hold a task before it starts or merges.
 - [Security](../security.md): who can approve and merge.
-- [CLI commands](../../README.md#the-cli)
+- [CLI commands](cli.md#reviewing)

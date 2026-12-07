@@ -19,6 +19,7 @@ Use `crane` on the factory host to see what needs you, what's running, and what 
 | --- | --- |
 | `crane do "<instruction>"` | Give Crane an instruction in plain words. It shows what it understood before starting. `--yes` skips confirmation. |
 | `crane queue <id> --before <other-id>` or `crane queue <id> --last` | Move a queued task before another queued task or to the end. Start times, prerequisites, and crew assignments still apply. |
+| `crane schedule <id> <timestamp>` | Change a queued task's start time. Pass `now` to clear it; prerequisites still apply. |
 | `crane waive <id>` | Waive prerequisites that haven't landed and authorize the task to start with a reduced scope. |
 | `crane cancel <id>` | Stop a queued or running task. |
 | `crane retry <id> [--agent <agent>]` | Run a task again from scratch. Use `--agent codex`, for example, to switch agents. |
@@ -30,11 +31,20 @@ Use `crane` on the factory host to see what needs you, what's running, and what 
 | --- | --- |
 | `crane approve <id>` | Approve work in review and queue it to merge and push. Use `--no-merge` to approve only and keep the branch. |
 | `crane decline <id>` | Decline work in review and discard its branch. |
+| `crane visual-review <id> --commit <full-sha> -m <note>` | Record that you inspected a UI change, or add `--waive` to waive it. See [visual review](visual-review.md). |
 | `crane send-back <id> [-m <note>]` | Return work in review to its agent on the same branch and worktree, with your note and the failed review check output for its latest commit. A note is required when no review check failed. **Send back** on the task page does the same. |
 | `crane pre-approve <id>` | Approve a queued or running task ahead of time. Crane merges after its checks and acceptance pass, and records a visual review waiver, including for conflict resolutions. Use `--undo` to withdraw pre-approval. |
 | `crane merge <id>` | Merge and push a task you approved only or one that finished on its own branch. For a task still in review, this also approves it. |
 | `crane diff <id>` | Show changes on a task's branch, including uncommitted work while it runs. `--files` lists changed files with lines added and removed. `--file <path>` shows one file. |
 | `crane follow-up <id> <finding>` | Turn the numbered finding from `crane show` into a task. Set the agent with `--agent <agent>` and its model or effort with `--model <model>` or `--effort <level>`. Use `--after <id>` for a prerequisite, `--accept "<criterion>"` for acceptance criteria, `--accept-check "<command>"` for a required repo check, and `--look-for <what>` for what else to inspect. |
+
+## Goals
+
+| Command | What it does |
+| --- | --- |
+| `crane goals` | List goals. `crane goals show <id>` opens a goal's plan. |
+| `crane goals create --repo <repo> "<outcome>"` | Start read-only research for an outcome. |
+| `crane goals feedback\|edit\|change-agent\|approve\|retry\|cancel <id>` | Revise, approve, retry, or cancel a plan. Each takes `--revision <n>`. See [Goals](goals.md) for their arguments. |
 
 ## Crew and agents
 
@@ -46,6 +56,8 @@ Use `crane` on the factory host to see what needs you, what's running, and what 
 | `crane agents postmortem` | Show or set when and how post-mortems run. Use `--when <mode>`, `--cost-threshold <usd>`, `--agent <agent>`, `--model <model>`, `--effort <level>`, and `--crew <members>`. See [post-mortem settings](crew.md#choose-when-post-mortems-run). |
 | `crane agents run <member> [--repo <repo>] [--at <timestamp>]` | Start or schedule a crew member's maintenance run. The repo defaults to Crane. |
 | `crane agents configure <member>` | Assign a maintenance role with `--role <role>`, a default agent with `--agent <agent>`, or set availability with `--active` or `--on-call`. |
+| `crane agents roles` | List maintenance roles and who has them. |
+| `crane agents schedule add\|list\|update\|pause\|resume\|remove <member>` | Manage a member's recurring maintenance runs. See [recurring maintenance](crew.md#recurring-maintenance). |
 
 ## Repos and access
 
@@ -59,6 +71,16 @@ Use `crane` on the factory host to see what needs you, what's running, and what 
 | `crane keep-blocked "<command>" [-r <repo>]` | Keep a command blocked and stop asking about it. The same repo inference applies. |
 | `crane disallow "<command>" -r <repo>` | Stop allowing a command in the named repo. |
 | `crane commands [listed\|most\|auto] -r <repo>` | Show or choose which commands Claude Code agents may run in a repo. See [command access](repos.md#choose-command-access). |
+| `crane repos remove <repo>` | Disconnect a repo, keeping its tasks. Crane's own repo can't be removed. |
+| `crane repos after-merge <repo>` | Discover, review, and manage the steps that run after a merge. `after-merge-editors`, `after-merge-runs`, and `after-merge-changes` cover access, runs, and history. See [after-merge steps](repos.md#set-after-merge-steps). |
+
+## Containers
+
+| Command | What it does |
+| --- | --- |
+| `crane runners add\|list\|rename\|capacity\|rotate\|remove` | Register and manage containers. See [Containers](containers.md). |
+| `crane runners required [on\|off]` | Show or change whether operators must use containers. |
+| `crane runner start --url <url>` | Run on a container's machine to take its jobs. It also needs the container's token, as [set up here](containers.md#set-up-a-container). |
 
 ## Running the factory
 

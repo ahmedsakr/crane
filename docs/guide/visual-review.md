@@ -108,7 +108,7 @@ Older tasks without structured status also require a decision before approval or
 
 ### Tasks that ran on a container
 
-A task that ran on a [container](../../README.md#containers) is reviewed the same way: the candidate SHA is the factory's commit after it accepted the container's work, and the visual decision, approval and merge stay on the factory. Screenshots the container's agent attached are evidence like any agent's, not an operator inspection.
+A task that ran on a [container](containers.md) is reviewed the same way: the candidate SHA is the factory's commit after it accepted the container's work, and the visual decision, approval and merge stay on the factory. Screenshots the container's agent attached are evidence like any agent's, not an operator inspection.
 
 ## Related
 

@@ -24,7 +24,7 @@ export function RunnerToken({ name, token, onDone }: { name: string; token: stri
           <span>Start command with token</span>
           <textarea className="input operator-link" readOnly rows={4} value={command} onFocus={(e) => e.target.select()} />
         </label>
-        <a href="https://github.com/ahmedsakr/crane#containers" target="_blank" rel="noreferrer">Read the container docs</a>
+        <a href="https://github.com/ahmedsakr/crane/blob/main/docs/guide/containers.md" target="_blank" rel="noreferrer">Read the container docs</a>
       </div>
     </SheetBody>
     <SheetFoot note={error && <span className="error-text" role="alert">{error}</span>}>

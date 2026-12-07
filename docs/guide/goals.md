@@ -187,4 +187,5 @@ needed and keep the complete inspection record with the approval.
 ## Related
 
 - [Getting started](getting-started.md)
-- [Visual review before approval](../../README.md#visual-review-before-approval)
+- [Giving instructions](tasks.md)
+- [Visual review before approval](visual-review.md)

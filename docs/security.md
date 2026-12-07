@@ -1,6 +1,6 @@
 # Security model for public hosting
 
-This page is for anyone putting Crane on a public URL. It says what every request goes through, what an unauthenticated visitor can learn, who can do what once signed in, and how to run the host. For the setup steps themselves, see [Reaching the dashboard from another machine](../README.md#reaching-the-dashboard-from-another-machine). For how the code fits together, see [HTTP security and sign-in](architecture.md#http-security-and-sign-in).
+This page is for anyone putting Crane on a public URL. It says what every request goes through, what an unauthenticated visitor can learn, who can do what once signed in, and how to run the host. For the setup steps themselves, see [Reaching the dashboard from another machine](guide/operators-and-access.md#reaching-the-dashboard-from-another-machine). For how the code fits together, see [HTTP security and sign-in](architecture.md#http-security-and-sign-in).
 
 The short version: anyone you make an operator can, through Crane, run code on the host. Treat an operator account like a shell account on that machine.
 
@@ -72,7 +72,7 @@ The factory's output logs each sign-in and each failed sign-in, link or password
 
 - Keep Crane on `127.0.0.1` (the default) and let the proxy on the same machine terminate TLS. Pass `--public-url https://your.domain` so Crane answers only to that host and loopback.
 - Open only 443 to the internet, and 80 if your proxy uses it to get certificates. Never open Crane's own port (4471 by default).
-- The proxy must keep the browser's `Host` and set `X-Forwarded-Proto` and `X-Forwarded-For`. The [README](../README.md#reaching-the-dashboard-from-another-machine) has Caddy and nginx examples.
+- The proxy must keep the browser's `Host` and set `X-Forwarded-Proto` and `X-Forwarded-For`. [Operators and access](guide/operators-and-access.md#option-2-an-ec2-instance-behind-https) has Caddy and nginx examples.
 - `--trust-proxy` makes Crane believe `X-Forwarded-Proto` and the last `X-Forwarded-For` hop, but only from a loopback peer (`forwardedValue` in `packages/http-server/src/security.ts`). That means **any process on the host** can claim any client address or scheme, and so dodge the per-client sign-in limit. Don't use `--trust-proxy` on a host shared with people or services you don't trust. Without it, Crane works out HTTPS from the public URL instead, but every client counts as the proxy's address, so one client's failures hold back everyone.
 
 ## TLS certificates

@@ -68,7 +68,7 @@ Crane guesses the repo, the type of work and how much freedom the agent gets fro
 
 A free crew member picks up the task. An investigation comes back with a summary and findings, and **Make this change** turns a finding into a new task.
 
-A task that changes code works away from your checkout. With **Change, then ask me**, it then waits under **Needs you**. Read it with `crane show <id>` or on its page. **Approve and merge** (`crane approve <id>`) merges the branch into your default branch and pushes it. A change to the UI also needs a [visual review](../../README.md#visual-review-before-approval) recorded or waived first.
+A task that changes code works away from your checkout. With **Change, then ask me**, it then waits under **Needs you**. Read it with `crane show <id>` or on its page. **Approve and merge** (`crane approve <id>`) merges the branch into your default branch and pushes it. A change to the UI also needs a [visual review](visual-review.md) recorded or waived first.
 
 ## Tour of the dashboard
 
@@ -141,7 +141,7 @@ In a source checkout, `npm run crane -- setup` works after `npm install`, before
 
 ### How agents run
 
-Agents run through a coding agent CLI you already have, using its existing login. By default that's the factory's own login, shared by every operator. To run your tasks on your own sign-ins instead, use a [container](../../README.md#containers).
+Agents run through a coding agent CLI you already have, using its existing login. By default that's the factory's own login, shared by every operator. To run your tasks on your own sign-ins instead, use a [container](containers.md).
 
 - **Claude Code** runs headless (`claude -p`).
 - **Codex** runs non-interactively (`codex exec`). Investigate-only tasks run in Codex's read-only sandbox. Everything else runs in its workspace sandbox with the network off, confined to the task's worktree, so Codex can't commit, push or touch your checkout. Crane commits what it leaves. On Linux, `bwrap` must be installed and able to create user and network namespaces. Codex reports tokens but not cost, so its runs count as $0 in analytics.
@@ -158,13 +158,13 @@ If no agent is installed, Crane falls back to **simulated** agents. They walk th
 | What it does | Runs the agents, API and dashboard | Runs `npm run build`, then `crane serve` from the compiled output |
 | New commits in Crane's checkout | Keeps running the code it started with | Stops gracefully, rebuilds and starts again |
 
-You can stop or restart the factory at any time, even while agents are working: running tasks pick up where they left off. `crane start` takes the same options as `serve` and watches only local commits. The [CLI section](../../README.md#the-cli) covers what it watches, failed builds and restarts.
+You can stop or restart the factory at any time, even while agents are working: running tasks pick up where they left off. `crane start` takes the same options as `serve` and watches only local commits. The [CLI reference](cli.md#what-crane-start-watches) covers what it watches, failed builds and restarts.
 
 ### Who can reach the dashboard
 
-By default `crane serve` listens on `127.0.0.1` only, answers only to `localhost`, `127.0.0.1` and `[::1]`, and refuses changes sent from any other origin. Until you add an operator, the dashboard on this machine needs no sign-in. Once one exists, every API call needs a signed-in operator: see [operators and sign-in](../../README.md#operators-and-sign-in).
+By default `crane serve` listens on `127.0.0.1` only, answers only to `localhost`, `127.0.0.1` and `[::1]`, and refuses changes sent from any other origin. Until you add an operator, the dashboard on this machine needs no sign-in. Once one exists, every API call needs a signed-in operator: see [operators and sign-in](operators-and-access.md#operators-and-sign-in).
 
-To use it from another machine, follow [reaching the dashboard from another machine](../../README.md#reaching-the-dashboard-from-another-machine), and read [the security model](../security.md) first.
+To use it from another machine, follow [reaching the dashboard from another machine](operators-and-access.md#reaching-the-dashboard-from-another-machine), and read [the security model](../security.md) first.
 
 ### Troubleshooting setup
 
@@ -199,12 +199,12 @@ These commands change the host's AppArmor policy. `crane setup` only probes and 
 
 | To… | Read |
 | --- | --- |
-| Give instructions, schedule them and set conditions | [What it does](../../README.md#what-it-does) |
-| Review and merge work | [Visual review before approval](../../README.md#visual-review-before-approval) |
-| Shape your crew and its maintenance roles | [Maintenance roles](../../README.md#maintenance-roles) |
-| Configure a repo's checks | [Repository validation](../../README.md#repository-validation) |
-| Add teammates or reach Crane remotely | [Operators and sign-in](../../README.md#operators-and-sign-in) |
-| Plan a larger outcome | [Goal planning](../../README.md#goal-planning) |
-| Run tasks on your own sign-ins | [Containers](../../README.md#containers) |
-| Find a command | [The CLI](../../README.md#the-cli) |
-| Change defaults and limits | [Configuration](../../README.md#configuration) |
+| Give instructions, schedule them and set conditions | [Giving instructions](tasks.md) |
+| Review and merge work | [Review and merge](reviewing.md) and [visual review](visual-review.md) |
+| Shape your crew and its maintenance roles | [Crew](crew.md) |
+| Configure a repo's checks and command access | [Repos](repos.md) |
+| Add teammates or reach Crane remotely | [Operators and access](operators-and-access.md) |
+| Plan a larger outcome | [Goals](goals.md) |
+| Run tasks on your own sign-ins | [Containers](containers.md) |
+| Find a command | [CLI](cli.md) |
+| Change defaults and limits | [Configuration](configuration.md) |
