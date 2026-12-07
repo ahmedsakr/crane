@@ -35,7 +35,7 @@ function ReviewItem({ task, repoName, onDone }: { task: TaskSummary; repoName?: 
   return (
     <div className="review-row">
       <div style={{ minWidth: 0 }}>
-        <Link to={`/tasks/${task.id}`} className="row-title" style={{ display: "block" }}>
+        <Link to={`/tasks/${task.id}`} className="row-title">
           {task.title}
         </Link>
         <div className="row-meta">

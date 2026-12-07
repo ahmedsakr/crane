@@ -103,6 +103,19 @@ export function withPngMetadata(png: Buffer, metadata: unknown): Buffer {
   return Buffer.concat([png.subarray(0, IHDR_END), length, body, crc, png.subarray(IHDR_END)]);
 }
 
+/** The image without the chunk `withPngMetadata` added, so a committed file changes only when its pixels do. */
+export function withoutPngMetadata(png: Buffer): Buffer {
+  const kept = [png.subarray(0, SIGNATURE.length)];
+  let at = SIGNATURE.length;
+  for (const { type, data } of chunks(png)) {
+    const end = at + 12 + data.length;
+    const ours = type === "tEXt" && data.toString("latin1").startsWith(`${METADATA_KEYWORD}\0`);
+    if (!ours) kept.push(png.subarray(at, end));
+    at = end;
+  }
+  return Buffer.concat(kept);
+}
+
 /** The metadata `withPngMetadata` stored, or null for any other image. */
 export function readPngMetadata(png: Buffer): unknown {
   const prefix = `${METADATA_KEYWORD}\0`;

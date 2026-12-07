@@ -848,6 +848,9 @@ a.row:hover .row-title {
 .review-row + .review-row {
   margin-top: 10px;
 }
+.review-row .row-title {
+  display: block;
+}
 .review-row .actions {
   display: flex;
   gap: 8px;
