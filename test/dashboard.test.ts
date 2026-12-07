@@ -244,10 +244,18 @@ test("the server serves Crane's build, its assets, and pages that aren't files",
     const page = await get("/tasks/t-123");
     assert.equal(await page.text(), "<p>crane build</p>");
     assert.equal(page.headers.get("cache-control"), "no-cache");
+    const csp = page.headers.get("content-security-policy") ?? "";
+    for (const directive of ["script-src 'self'", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'"]) {
+      assert.ok(csp.split("; ").includes(directive), `${directive} in ${csp}`);
+    }
+    assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval/);
 
     const js = await get("/assets/app.js");
     assert.equal(await js.text(), "app()");
     assert.match(js.headers.get("content-type") ?? "", /javascript/);
+    assert.equal(js.headers.get("cache-control"), "public, max-age=31536000, immutable", "bundles stay cached");
+    assert.equal(js.headers.get("content-security-policy"), csp);
+    assert.equal((await get("/api/overview")).headers.get("cache-control"), "no-store");
     assert.equal((await (await get("/assets/old.js")).text()), "old()", "an open page from the older build still loads");
     assert.equal((await get("/assets/missing.js")).status, 404);
     assert.equal(await (await get("/../build.json")).text(), "<p>crane build</p>");

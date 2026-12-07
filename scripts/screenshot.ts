@@ -151,6 +151,11 @@ class Cdp {
     this.input.write(JSON.stringify({ id, method, params, sessionId }) + "\0");
     return new Promise((ok, no) => this.pending.set(id, { ok, no }));
   }
+  on(method: string, handle: (params: any) => void): void {
+    this.listeners.push((m) => {
+      if (m.method === method) handle(m.params);
+    });
+  }
   once(method: string): Promise<any> {
     return new Promise((ok) => {
       const l = (m: any) => {
@@ -201,6 +206,11 @@ async function configurePage(cdp: Cdp): Promise<PageCommand> {
   const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
   const page = (method: string, params: object = {}) => cdp.send(method, params, sessionId);
   await page("Page.enable");
+  // Errors the page logs, such as a Content-Security-Policy refusal, would otherwise go unseen behind a fine-looking capture.
+  cdp.on("Log.entryAdded", ({ entry }) => {
+    if (entry.level === "error") console.error(`Browser ${entry.source} error: ${entry.text}${entry.url ? ` (${entry.url})` : ""}`);
+  });
+  await page("Log.enable");
   await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   if (media.length) await page("Emulation.setEmulatedMedia", { features: media });
   if (fixture) await pinBrowser(page);

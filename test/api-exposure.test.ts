@@ -8,7 +8,9 @@ import type { EventActor } from "@crane/contracts";
 import { Store } from "@crane/storage";
 import { OperatorActions } from "@crane/factory/actions";
 import { createApp, type AppOptions } from "@crane/http-server";
-import { checkExposure, isLoopbackPeer, parsePublicUrl, withFrameAncestors } from "../packages/http-server/src/security.js";
+import {
+  checkExposure, contentSecurityPolicy, DEFAULT_CSP, isLoopbackPeer, parsePublicUrl, PERMISSIONS_POLICY, withFrameAncestors,
+} from "../packages/http-server/src/security.js";
 
 /**
  * Serving a factory others reach: through a public URL behind a reverse proxy, with or without trusting the proxy's
@@ -187,9 +189,13 @@ test("exposure: every response carries the security headers, and HSTS only over 
   try {
     const expectHeaders = (res: Response, hsts: boolean, what: string) => {
       assert.equal(res.headers.get("x-frame-options"), "DENY", what);
-      assert.match(res.headers.get("content-security-policy") ?? "", /(^|; )frame-ancestors 'none'$/, what);
+      assert.equal(res.headers.get("content-security-policy"), DEFAULT_CSP, what);
       assert.equal(res.headers.get("referrer-policy"), "same-origin", what);
       assert.equal(res.headers.get("x-content-type-options"), "nosniff", what);
+      assert.equal(res.headers.get("permissions-policy"), PERMISSIONS_POLICY, what);
+      assert.equal(res.headers.get("cross-origin-opener-policy"), "same-origin", what);
+      assert.equal(res.headers.get("cross-origin-resource-policy"), "same-origin", what);
+      if (what.includes(" /api/") || what.startsWith("refused")) assert.equal(res.headers.get("cache-control"), "no-store", what);
       assert.equal(res.headers.get("strict-transport-security"), hsts ? "max-age=31536000" : null, what);
     };
     const paths = ["/api/auth/session", "/api/overview", "/tasks", "/", "/assets/missing.js", "/api/nothing-here"];
@@ -217,6 +223,20 @@ test("exposure: frame-ancestors joins an existing policy without weakening it", 
   assert.equal(withFrameAncestors(null), "frame-ancestors 'none'");
   assert.equal(withFrameAncestors("default-src 'none'; sandbox"), "default-src 'none'; sandbox; frame-ancestors 'none'");
   assert.equal(withFrameAncestors("frame-ancestors *; img-src 'self';"), "img-src 'self'; frame-ancestors 'none'");
+});
+
+test("exposure: a handler's own CSP is kept whole instead of mixed with the default", () => {
+  assert.equal(contentSecurityPolicy(null), DEFAULT_CSP);
+  assert.equal(contentSecurityPolicy("  "), DEFAULT_CSP);
+  // Mixing in the default's script-src 'self' would loosen default-src 'none'.
+  assert.equal(contentSecurityPolicy("default-src 'none'; sandbox"), "default-src 'none'; sandbox; frame-ancestors 'none'");
+  for (const directive of ["script-src 'self'", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'"]) {
+    assert.ok(DEFAULT_CSP.split("; ").includes(directive), directive);
+  }
+  assert.doesNotMatch(DEFAULT_CSP, /unsafe-inline|unsafe-eval|\*/);
+  assert.match(PERMISSIONS_POLICY, /(^|, )camera=\(\)/);
+  assert.match(PERMISSIONS_POLICY, /(^|, )microphone=\(\)/);
+  assert.match(PERMISSIONS_POLICY, /(^|, )geolocation=\(\)/);
 });
 
 test("exposure: public URLs are origins, and loopback peers are this machine", () => {

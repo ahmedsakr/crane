@@ -195,6 +195,30 @@ export function requestIsHttps(c: Context, exposure: Pick<Exposure, "publicUrl" 
   return url.protocol === "https:";
 }
 
+/**
+ * What the built dashboard may load: its own scripts, styles and fonts, images from itself or `data:`/`blob:`, and
+ * requests to its own API. The built index.html has no inline scripts or styles (React sets `style` props through
+ * the CSSOM, which CSP allows), so neither needs `'unsafe-inline'`. Vite inlines small font files as `data:` URLs.
+ */
+export const DEFAULT_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data: blob:",
+  "connect-src 'self'",
+  "font-src 'self' data:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+/** Browser features the dashboard never uses, turned off for it and anything it might embed. */
+export const PERMISSIONS_POLICY = [
+  "accelerometer", "bluetooth", "camera", "display-capture", "geolocation", "gyroscope", "hid", "magnetometer",
+  "microphone", "midi", "payment", "serial", "usb",
+].map((feature) => `${feature}=()`).join(", ");
+
 /** `policy` with `frame-ancestors 'none'` in place of any frame-ancestors it had, so merging never weakens it. */
 export function withFrameAncestors(policy: string | null): string {
   const kept = (policy ?? "").split(";").map((d) => d.trim()).filter((d) => d && !/^frame-ancestors(\s|$)/i.test(d));
@@ -202,9 +226,24 @@ export function withFrameAncestors(policy: string | null): string {
 }
 
 /**
- * Registered first, so every response carries these, refusals, the API, the web app and its assets alike: no
- * framing by other sites, no referrer beyond this origin, no type sniffing, and HSTS once the browser is on HTTPS.
- * Also records the request's scheme for the session cookie's Secure flag.
+ * The policy a response goes out with: the handler's own, which is only ever stricter (a screenshot's
+ * `default-src 'none'; sandbox`), with framing refused; else `DEFAULT_CSP`. The two are never mixed, since adding
+ * the default's `script-src 'self'` to a `default-src 'none'` policy would loosen it.
+ */
+export function contentSecurityPolicy(handlerPolicy: string | null): string {
+  return handlerPolicy?.trim() ? withFrameAncestors(handlerPolicy) : DEFAULT_CSP;
+}
+
+function isApiPath(path: string): boolean {
+  return path === "/api" || path.startsWith("/api/");
+}
+
+/**
+ * Registered first, so every response carries these, refusals, the API, the web app and its assets alike: a strict
+ * CSP, no framing by other sites, no referrer beyond this origin, no type sniffing, no powerful browser features,
+ * no cross-origin window or resource sharing, and HSTS once the browser is on HTTPS. API responses are never cached
+ * unless the route chose its own caching (event streams send `no-cache`). Also records the request's scheme for the
+ * session cookie's Secure flag.
  */
 export function secureResponses(exposure: Pick<Exposure, "publicUrl" | "trustProxy">): MiddlewareHandler {
   return async (c, next) => {
@@ -212,10 +251,14 @@ export function secureResponses(exposure: Pick<Exposure, "publicUrl" | "trustPro
     c.set("https", https);
     await next();
     const headers = c.res.headers;
+    headers.set("content-security-policy", contentSecurityPolicy(headers.get("content-security-policy")));
     headers.set("x-frame-options", "DENY");
-    headers.set("content-security-policy", withFrameAncestors(headers.get("content-security-policy")));
     headers.set("referrer-policy", "same-origin");
     headers.set("x-content-type-options", "nosniff");
+    headers.set("permissions-policy", PERMISSIONS_POLICY);
+    headers.set("cross-origin-opener-policy", "same-origin");
+    headers.set("cross-origin-resource-policy", "same-origin");
+    if (isApiPath(c.req.path) && !headers.has("cache-control")) headers.set("cache-control", "no-store");
     if (https) headers.set("strict-transport-security", HSTS);
   };
 }
