@@ -72,6 +72,5 @@ Tables of every command, flag or setting belong in `docs/guide/cli.md` and `docs
 These pictures were captured ahead of the guides that will show them. When a guide shows one, remove it from this list, and remove the section once the list is empty.
 
 - Goals: [progress](images/goal-progress.png)
-- Crew: [member](images/crew-member.png)
 - Repos: [checks](images/repo-checks.png), [after merge](images/repo-after-merge.png)
 - Account: [operators](images/operators.png), [containers](images/account-containers.png)
