@@ -75,6 +75,5 @@ These pictures were captured ahead of the guides that will show them. When a gui
 - Instructions and tasks: [instruct](images/instruct.png), [queue](images/tasks-queue.png)
 - Review: [task waiting for review](images/task-review.png), [follow-up on a finding](images/task-follow-up.png)
 - Goals: [plan](images/goal-plan.png), [progress](images/goal-progress.png)
-- Crew: [list](images/crew.png), [member](images/crew-member.png)
 - Repos: [list](images/repos.png), [checks](images/repo-checks.png), [after merge](images/repo-after-merge.png)
 - Account and spend: [analytics](images/analytics.png), [operators](images/operators.png), [containers](images/account-containers.png)
