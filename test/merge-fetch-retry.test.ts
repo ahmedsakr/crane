@@ -288,7 +288,7 @@ test("fetch retry: stopping the factory during the wait leaves the task queued t
   const store = new Store(join(env.root, "crane.db"));
   const factory = new Factory(store, new SimulatedDriver(2), { crewSize: 1, tickMs: 10 });
   try {
-    const repo = await new OperatorActions(store).connectRepo(env.checkout, "x");
+    const repo = await new OperatorActions(store).connectRepo({ kind: "host", name: "test" }, env.checkout, "x");
     const task = store.createTask({ kind: "maintenance", title: "Work", brief: "", repoId: repo.id, autonomy: "propose" });
     store.updateTask(task.id, { status: "merging", branch: env.task.branch, worktree: env.wt });
     const fetches = failFetches(t, env.root, 99, DNS_HTTPS);

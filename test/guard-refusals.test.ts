@@ -13,6 +13,8 @@ import { resumePrompt, systemPrompt } from "../packages/agent-drivers/src/prompt
 import { Store } from "@crane/storage";
 import { OperatorActions } from "@crane/factory/actions";
 
+const HOST = { kind: "host", name: "test" } as const;
+
 const context: GuardContext = {
   access: "most", profile: "worktree", worktree: "/factory/worktrees/task", checkout: "/code/app",
   defaultBranch: "main", craneHome: "/factory", home: "/home/operator", allowed: [],
@@ -108,7 +110,7 @@ test("guard refusals: two tasks surface only overridable rules, and operator All
   try {
     const repo = store.addRepo({ path: context.checkout, name: "app" });
     const actions = new OperatorActions(store);
-    actions.setCommandAccess(repo.id, "most");
+    actions.setCommandAccess(HOST,repo.id, "most");
     for (let i = 0; i < 2; i++) {
       const task = store.createTask({ kind: "maintenance", title: "Guarded", brief: "", autonomy: "propose", repoId: repo.id });
       for (const command of ["npm install -g typescript", "crane approve t-example"]) {
@@ -122,7 +124,7 @@ test("guard refusals: two tasks surface only overridable rules, and operator All
     assert.equal(store.blockedTools().length, 1, "crane blocked uses the same reader without minTasks");
     for (const suggestion of suggestions) {
       assert.equal(overlapsDenied(suggestion.rule, ALWAYS_DENIED), false);
-      actions.allowTool(repo.id, suggestion.rule);
+      actions.allowTool(HOST,repo.id, suggestion.rule);
     }
     assert.deepEqual(store.blockedTools(), []);
     const next = { ...context, allowed: store.repoTools(repo.id).allowed };

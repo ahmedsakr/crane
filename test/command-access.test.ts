@@ -12,6 +12,8 @@ import { runAgent } from "../packages/factory/src/agent-runner.js";
 import { createApp } from "@crane/http-server";
 import { temporaryRoot, testHome } from "./support/fixtures.ts";
 
+const HOST = { kind: "host", name: "test" } as const;
+
 function setup(path = "/code/app") {
   const store = new Store(":memory:");
   const repo = store.addRepo({ path, name: "app" });
@@ -52,17 +54,17 @@ test("command access: the store round-trips it, and saving one part keeps the ot
 test("command access: changing it keeps allowed and kept-blocked commands, and command decisions keep it", () => {
   const { store, repo, actions } = setup();
   try {
-    actions.allowTool(repo.id, "npm ci");
+    actions.allowTool(HOST,repo.id, "npm ci");
     actions.keepBlocked(repo.id, "curl");
     const lists = { allowed: ["Bash(npm ci:*)"], keptBlocked: ["Bash(curl:*)"] };
-    assert.deepEqual(actions.setCommandAccess(repo.id, "most"), { ...lists, commands: "most" });
-    assert.deepEqual(actions.setCommandAccess(repo.name, " AUTO "), { ...lists, commands: "auto" }, "by name, any case");
+    assert.deepEqual(actions.setCommandAccess(HOST,repo.id, "most"), { ...lists, commands: "most" });
+    assert.deepEqual(actions.setCommandAccess(HOST,repo.name, " AUTO "), { ...lists, commands: "auto" }, "by name, any case");
     assert.deepEqual(store.repoTools(repo.id), { ...lists, commands: "auto" });
-    actions.allowTool(repo.id, "make lint");
+    actions.allowTool(HOST,repo.id, "make lint");
     actions.keepBlocked(repo.id, "wget");
-    actions.disallowTool(repo.id, "npm ci");
+    actions.disallowTool(HOST,repo.id, "npm ci");
     assert.equal(store.repoTools(repo.id).commands, "auto", "allow, keep-blocked and disallow leave the setting alone");
-    assert.deepEqual(actions.setCommandAccess(repo.id, "listed"), {
+    assert.deepEqual(actions.setCommandAccess(HOST,repo.id, "listed"), {
       allowed: ["Bash(make lint:*)"], keptBlocked: ["Bash(curl:*)", "Bash(wget:*)"], commands: "listed",
     });
   } finally { store.close(); }
@@ -71,16 +73,16 @@ test("command access: changing it keeps allowed and kept-blocked commands, and c
 test("command access: invalid values are refused with the choices, and change nothing", () => {
   const { store, repo, actions } = setup();
   try {
-    actions.allowTool(repo.id, "npm ci");
-    actions.setCommandAccess(repo.id, "most");
+    actions.allowTool(HOST,repo.id, "npm ci");
+    actions.setCommandAccess(HOST,repo.id, "most");
     const before = store.repoTools(repo.id);
     for (const value of ["everything", "", "  ", "toString"]) {
-      assert.throws(() => actions.setCommandAccess(repo.id, value), /Unknown command access “.*”\. Use one of: listed, most, auto/, value);
+      assert.throws(() => actions.setCommandAccess(HOST,repo.id, value), /Unknown command access “.*”\. Use one of: listed, most, auto/, value);
     }
     for (const value of [undefined, null, 1, true, ["most"], { commands: "most" }]) {
-      assert.throws(() => actions.setCommandAccess(repo.id, value), /Choose which commands agents may run: listed, most, auto/, String(value));
+      assert.throws(() => actions.setCommandAccess(HOST,repo.id, value), /Choose which commands agents may run: listed, most, auto/, String(value));
     }
-    assert.throws(() => actions.setCommandAccess("r-missing", "auto"), /No repo r-missing/);
+    assert.throws(() => actions.setCommandAccess(HOST,"r-missing", "auto"), /No repo r-missing/);
     assert.deepEqual(store.repoTools(repo.id), before);
   } finally { store.close(); }
 });
@@ -89,7 +91,7 @@ test("command access: a change is noted on the task that prompted it", () => {
   const { store, repo, actions } = setup();
   try {
     const task = store.createTask({ kind: "maintenance", title: "x", brief: "", repoId: repo.id, autonomy: "propose" });
-    actions.setCommandAccess(repo.id, "most", task.id);
+    actions.setCommandAccess(HOST,repo.id, "most", task.id);
     const note = store.listEvents(task.id).find((e) => e.type === "operator");
     assert.equal(note?.message, "Set commands for app to “Most commands”");
     assert.deepEqual(note?.data, { commands: "most", repoId: repo.id });
@@ -99,7 +101,7 @@ test("command access: a change is noted on the task that prompted it", () => {
 test("command access: PUT /repos/:id/tools/commands changes it, and the overview shows it", async () => {
   const { store, repo, actions } = setup();
   try {
-    actions.allowTool(repo.id, "npm ci");
+    actions.allowTool(HOST,repo.id, "npm ci");
     const app = createApp(store);
     const put = (id: string, body: string) => app.request(`/api/repos/${id}/tools/commands`, {
       method: "PUT", headers: { "content-type": "application/json" }, body,
@@ -153,7 +155,7 @@ test("command access: runAgent reads it and CRANE_HOME at the start of every run
       task: store.getTask(task.id)!, repo, cwd, signal: new AbortController().signal, emit: () => {},
     });
     await run();
-    actions.setCommandAccess(repo.id, "auto");
+    actions.setCommandAccess(HOST,repo.id, "auto");
     await run();
     assert.deepEqual(driver.calls.map((c) => c.commandAccess), ["listed", "auto"], "a change applies to the next run");
     assert.deepEqual(driver.calls.map((c) => c.craneHome), [process.env.CRANE_HOME, process.env.CRANE_HOME]);

@@ -7,6 +7,8 @@ import { OperatorActions } from "@crane/factory/actions";
 import { buildProgram, runCli } from "../src/cli/program.js";
 import { createCliContext, hostActor } from "../src/cli/context.js";
 import type { EventActor, RunnerSummary } from "@crane/contracts";
+import { temporaryRoot } from "./support/fixtures.js";
+import { sh } from "./support/git.js";
 
 /**
  * `crane operators` and `crane auth` against an in-memory store, the host's
@@ -253,6 +255,38 @@ test("cli: commands run as the host, so the operator events they write carry a h
   for (const { actor } of written) assert.deepEqual(actor, hostActor());
   assert.equal(hostActor().kind, "host");
   assert.equal(actorSnapshot(), null, "the actor doesn't outlive the command");
+});
+
+test("cli: the host changes admin-only settings while operators exist", async (t) => {
+  const { store } = await withAdmin();
+  t.after(() => store.close());
+  await new OperatorActions(store).addOperator(hostActor(), { username: "kim", name: "Kim", role: "operator", password: PASSWORD });
+  store.upsertAgent({ id: "a-jib", name: "Jib", driver: "simulated" });
+  const checkout = temporaryRoot(t, "crane-cli-admin-");
+  sh(checkout, "init", "-q", "-b", "main");
+  sh(checkout, "commit", "--allow-empty", "-qm", "init");
+  const commands = [
+    ["repos", "add", checkout, "--name", "app"],
+    ["repos", "checks", "app", "--set", "npm test"],
+    ["allow", "npm ci", "-r", "app"],
+    ["disallow", "npm ci", "-r", "app"],
+    ["commands", "most", "-r", "app"],
+    ["agents", "set", "claude-code", "--effort", "high"],
+    ["agents", "use", "simulated"],
+    ["retention", "--days", "30"],
+    ["agents", "postmortem", "--when", "always"],
+    ["agents", "configure", "jib", "--on-call"],
+  ];
+  for (const args of commands) {
+    const result = await crane(store, args);
+    assert.equal(result.code, 0, `crane ${args.join(" ")}: ${result.err}`);
+  }
+  const app = store.getRepo("app")!;
+  assert.deepEqual([store.repoChecks(app.id), store.repoTools(app.id).commands], [["npm test"], "most"]);
+  assert.deepEqual([store.retentionSettings().finishedTaskDays, store.postmortemSettings().when], [30, "always"]);
+  assert.equal(store.listAgents().find((a) => a.id === "a-jib")?.active, false);
+  assert.equal((await crane(store, ["repos", "remove", "app"])).code, 0);
+  assert.equal(store.getRepo("app"), null);
 });
 
 test("cli: --help lists the operators and auth groups", () => {

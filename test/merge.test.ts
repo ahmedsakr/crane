@@ -12,6 +12,8 @@ import { installDependencies } from "@crane/worktree-deps";
 import type { Repo, Task } from "@crane/contracts";
 import type { RunContext } from "@crane/agent-protocol";
 
+const HOST = { kind: "host", name: "test" } as const;
+
 function commitFile(cwd: string, file: string, text: string, msg: string) {
   writeFileSync(join(cwd, file), text);
   sh(cwd, "add", file);
@@ -682,7 +684,7 @@ async function taskAwaitingVisualDecision(ctx: TestContext) {
   const store = new Store();
   onFixtureCleanup(ctx, () => store.close());
   const actions = new OperatorActions(store);
-  const repo = await actions.connectRepo(checkout, "e2e");
+  const repo = await actions.connectRepo(HOST,checkout, "e2e");
   store.setRepoChecks(repo.id, ["true"]);
   const factory = new Factory(store, new SimulatedDriver(2), { crewSize: 1, tickMs: 20 });
   const stopFactory = onFixtureCleanup(ctx, () => factory.stop());
@@ -781,7 +783,7 @@ test("factory: a task goes from work to review to merged and pushed, through a c
   const store = new Store();
   onFixtureCleanup(ctx, () => store.close());
   const actions = new OperatorActions(store);
-  const repo = await actions.connectRepo(checkout, "e2e");
+  const repo = await actions.connectRepo(HOST,checkout, "e2e");
   store.setRepoChecks(repo.id, ["true"]);
   const factory = new Factory(store, new SimulatedDriver(2), { crewSize: 1, tickMs: 20 });
   const stopFactory = onFixtureCleanup(ctx, () => factory.stop());
@@ -853,7 +855,7 @@ test("factory: a pre-approved UI task waives visual review and lands once its ch
   const store = new Store();
   onFixtureCleanup(ctx, () => store.close());
   const actions = new OperatorActions(store);
-  const repo = await actions.connectRepo(checkout, "e2e");
+  const repo = await actions.connectRepo(HOST,checkout, "e2e");
   store.setRepoChecks(repo.id, ["true"]);
   class UiDriver extends SimulatedDriver {
     override async run(ctx: RunContext) {

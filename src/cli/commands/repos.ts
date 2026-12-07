@@ -13,7 +13,7 @@ interface ChecksOptions {
 }
 
 export function registerRepos(program: Command, ctx: CliContext): void {
-  const { store, actions } = ctx;
+  const { store, actions, host } = ctx;
   const repos = program.command("repos").description("The codebases the factory works on");
   repos.action(() => listRepos(ctx));
   repos
@@ -23,7 +23,7 @@ export function registerRepos(program: Command, ctx: CliContext): void {
     .option("-n, --name <name>", "what to call it")
     .action(async (path: string, opts: { name?: string }) => {
       try {
-        const r = await actions.connectRepo(path, opts.name);
+        const r = await actions.connectRepo(host, path, opts.name);
         ui.ok(`Connected ${pc.bold(r.name)}  ${ui.dim(`${r.path} · ${r.defaultBranch}`)}`);
         console.log(ui.hint(
           [`crane repos checks ${r.name} --set "npm test"`, "set what its work must pass"],
@@ -51,7 +51,7 @@ export function registerRepos(program: Command, ctx: CliContext): void {
     .action((name: string) => {
       const r = store.getRepo(name) ?? ui.fail(`No repo ${name}`);
       if (r.isFactory) ui.fail("The factory's own repo can't be removed.");
-      actions.removeRepo(r.id);
+      actions.removeRepo(host, r.id);
       ui.ok(`Disconnected ${r.name}`);
     });
 }
@@ -80,14 +80,14 @@ function listRepos({ store }: CliContext): void {
   console.log(`\n${ui.hint(...next)}\n`);
 }
 
-function repoChecks({ store, actions }: CliContext, name: string, opts: ChecksOptions): void {
+function repoChecks({ store, actions, host }: CliContext, name: string, opts: ChecksOptions): void {
   const r = store.getRepo(name) ?? ui.fail(`No repo called ${name}. See \`crane repos\`.`);
   if (opts.clear && opts.set.length) ui.fail("Use --set or --clear, not both.");
   const changing = opts.clear || opts.set.length > 0;
   let commands = store.repoChecks(r.id);
   if (changing) {
     try {
-      commands = actions.configureChecks(r.id, opts.set);
+      commands = actions.configureChecks(host, r.id, opts.set);
     } catch (err) {
       ui.fail(errorMessage(err));
     }

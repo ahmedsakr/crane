@@ -50,8 +50,9 @@ function makeRepo(name: string) {
 const api = makeRepo("payments-api");
 const web = makeRepo("storefront");
 // One repo of each wider command access, so the Repos page and simulated runs show both.
-actions.setCommandAccess(api.id, "auto");
-actions.setCommandAccess(web.id, "most");
+const host: EventActor = { kind: "host", name: "demo" };
+actions.setCommandAccess(host, api.id, "auto");
+actions.setCommandAccess(host, web.id, "most");
 
 /** Refusals shaped like the Claude Code driver's: Crane's guard, for good and until allowed, and auto mode. */
 const GUARD_REFUSALS = {

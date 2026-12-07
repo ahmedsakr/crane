@@ -17,6 +17,8 @@ import { onFixtureCleanup, temporaryRoot, testHome } from "./support/fixtures.js
 import { sh } from "./support/git.js";
 import { bundleOf, commitIn, finalText } from "./support/remote-fixture.js";
 
+const HOST = { kind: "host", name: "test" } as const;
+
 const until = async (ok: () => boolean, what: string, ms = 10_000) => {
   const end = Date.now() + ms;
   while (!ok() && Date.now() < end) await delay(10);
@@ -37,7 +39,7 @@ async function laneSetup(t: TestContext, opts: { capacity?: number; online?: boo
   const store = new Store(join(root, "crane.db"));
   onFixtureCleanup(t, () => store.close());
   const actions = new OperatorActions(store);
-  const repo = await actions.connectRepo(checkout, "lane");
+  const repo = await actions.connectRepo(HOST,checkout, "lane");
   store.setRepoChecks(repo.id, ["true"]);
   const at = new Date().toISOString();
   const owner = store.access.createOperator({ username: "robin", name: "Robin", role: "operator", passwordHash: "unused", at });

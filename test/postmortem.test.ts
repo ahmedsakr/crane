@@ -12,6 +12,8 @@ import { Factory } from "@crane/factory/runtime";
 import type { AgentDriver, RunContext } from "@crane/agent-protocol";
 import type { RunKind, TaskEvent } from "@crane/contracts";
 
+const HOST = { kind: "host", name: "test" } as const;
+
 function mergingTask(store: Store) {
   const task = store.createTask({ kind: "maintenance", title: "Feature", brief: "", repoId: null, autonomy: "propose" });
   store.setStatus(task.id, "merging");
@@ -76,22 +78,22 @@ test("OperatorActions configures all policies and a per-run cost threshold", (t)
   const store = new Store(":memory:");
   t.after(() => store.close());
   const actions = new OperatorActions(store);
-  assert.equal(actions.configurePostmortem({ costThresholdUsd: 1.5 }).when, "friction");
+  assert.equal(actions.configurePostmortem(HOST,{ costThresholdUsd: 1.5 }).when, "friction");
   const costly = mergingTask(store);
   recordRun(store, costly, "work", 1.51);
   assert.equal(store.completeMerge(costly, "Merged", {})?.postmortemOf, costly);
-  assert.equal(actions.configurePostmortem({ when: "always" }).costThresholdUsd, 1.5);
+  assert.equal(actions.configurePostmortem(HOST,{ when: "always" }).costThresholdUsd, 1.5);
   const clean = mergingTask(store);
   const review = store.completeMerge(clean, "Merged", {});
   assert.equal(review?.postmortemOf, clean);
-  actions.configurePostmortem({ when: "off" });
+  actions.configurePostmortem(HOST,{ when: "off" });
   const blocked = mergingTask(store);
   store.addEvent(blocked, "blocked", "Command refused");
   assert.equal(store.completeMerge(blocked, "Merged", {}), null);
   assert.equal(store.listEvents(blocked).at(-1)?.message, "Skipped post-mortem because post-mortems are off");
   assert.equal(store.getTask(review!.id)?.status, "queued", "existing reviews stay queued");
-  assert.throws(() => actions.configurePostmortem({ when: "later", costThresholdUsd: 2 }), /always, friction, or off/);
-  assert.throws(() => actions.configurePostmortem({ when: "always", costThresholdUsd: Infinity }), /cost threshold/);
+  assert.throws(() => actions.configurePostmortem(HOST,{ when: "later", costThresholdUsd: 2 }), /always, friction, or off/);
+  assert.throws(() => actions.configurePostmortem(HOST,{ when: "always", costThresholdUsd: Infinity }), /cost threshold/);
   const saved = actions.postmortemSettings();
   assert.equal(saved.when, "off");
   assert.equal(saved.costThresholdUsd, 1.5);
@@ -137,7 +139,7 @@ test("post-mortem defaults survive reopening, are captured at queue time, and st
   const file = join(dir, "crane.db");
   let store = new Store(file);
   try {
-    new OperatorActions(store).configurePostmortem({ driver: "claude-code", model: "sonnet", effort: "low", when: "always", costThresholdUsd: 2 });
+    new OperatorActions(store).configurePostmortem(HOST,{ driver: "claude-code", model: "sonnet", effort: "low", when: "always", costThresholdUsd: 2 });
     store.close();
     store = new Store(file);
     let actions = new OperatorActions(store);
@@ -155,14 +157,14 @@ test("post-mortem defaults survive reopening, are captured at queue time, and st
     store = new Store(file);
     actions = new OperatorActions(store);
     assert.deepEqual(store.getTask(review.id)!.driverSettings, review.driverSettings, "queued overrides survive a restart");
-    actions.configurePostmortem({ driver: "codex", effort: "minimal" });
+    actions.configurePostmortem(HOST,{ driver: "codex", effort: "minimal" });
     assert.deepEqual(actions.postmortemSettings(), { driver: "codex", model: null, effort: "minimal", crew: [], when: "always", costThresholdUsd: 2 });
     assert.deepEqual(store.getTask(review.id)!.driverSettings, review.driverSettings);
     assert.equal(store.getTask(review.id)!.driver, "claude-code");
     assert.deepEqual(actions.retry(review.id).driverSettings, review.driverSettings);
     assert.equal(actions.retry(review.id, { driver: "codex" }).driverSettings, null);
     assert.equal(actions.retry(review.id, { driver: "default" }).driverSettings, null);
-    actions.configurePostmortem({ driver: "default" });
+    actions.configurePostmortem(HOST,{ driver: "default" });
     const next = actions.createTask({ kind: "repo_feature", title: "Next", brief: "", repoId: repo.id, autonomy: "propose", driver: "codex" });
     store.setStatus(next.id, "merging");
     const inherited = store.completeMerge(next.id, "Merged", {})!;
@@ -192,7 +194,7 @@ function crewWithPostmortem() {
   const store = new Store(":memory:");
   for (const name of ["Jib", "Boom", "Hoist"]) store.upsertAgent({ id: `a-${name.toLowerCase()}`, name, driver: "simulated" });
   const actions = new OperatorActions(store);
-  actions.configurePostmortem({ when: "always" });
+  actions.configurePostmortem(HOST,{ when: "always" });
   const repo = store.addRepo({ path: "/example" });
   const base = { kind: "maintenance" as const, title: "Feature", brief: "", repoId: repo.id, autonomy: "observe" as const };
   const source = store.createTask(base);
@@ -215,7 +217,7 @@ test("with no crew named, post-mortems stay with any active general member", () 
 test("a named on-call member is called in for post-mortems and nothing else", () => {
   const { store, actions, base, review } = crewWithPostmortem();
   try {
-    actions.configurePostmortem({ crew: ["a-hoist"] });
+    actions.configurePostmortem(HOST,{ crew: ["a-hoist"] });
     const ordinary = store.createTask(base);
     const forHoist = store.createTask({ ...base, assignee: "a-hoist" });
     assert.equal(store.claimNextTask("a-jib")?.id, ordinary.id, "an unnamed member skips the older post-mortem");
@@ -230,7 +232,7 @@ test("a named on-call member is called in for post-mortems and nothing else", ()
 test("a named active member takes post-mortems alongside their usual work, even with a role", () => {
   const { store, actions, base, review } = crewWithPostmortem();
   try {
-    actions.configurePostmortem({ crew: ["a-boom"] });
+    actions.configurePostmortem(HOST,{ crew: ["a-boom"] });
     const run = store.createTask({ ...base, assignee: "a-boom" });
     const ordinary = store.createTask(base);
     assert.equal(store.claimNextTask("a-boom", { onlyAssigned: true })?.id, review.id);
@@ -243,13 +245,13 @@ test("a named active member takes post-mortems alongside their usual work, even 
 test("post-mortem crew: a change reaches waiting reviews, and a retry stays a post-mortem", () => {
   const { store, actions, source, review } = crewWithPostmortem();
   try {
-    assert.deepEqual(actions.configurePostmortem({ crew: ["a-hoist", "a-hoist"] }).crew, ["a-hoist"]);
+    assert.deepEqual(actions.configurePostmortem(HOST,{ crew: ["a-hoist", "a-hoist"] }).crew, ["a-hoist"]);
     assert.equal(store.claimNextTask("a-jib"), null);
-    actions.configurePostmortem({ crew: [] });
+    actions.configurePostmortem(HOST,{ crew: [] });
     actions.cancel(review.id);
     const retried = actions.retry(review.id);
     assert.equal(retried.postmortemOf, source.id);
-    actions.configurePostmortem({ crew: ["a-boom"] });
+    actions.configurePostmortem(HOST,{ crew: ["a-boom"] });
     assert.equal(store.claimNextTask("a-jib"), null, "the retry still goes to the named crew");
     assert.equal(store.claimNextTask("a-boom", { onlyPostmortems: true })?.id, retried.id);
   } finally { store.close(); }
@@ -258,12 +260,12 @@ test("post-mortem crew: a change reaches waiting reviews, and a retry stays a po
 test("post-mortem crew: unknown members are refused, and departed ones can't strand a review", () => {
   const { store, actions, review } = crewWithPostmortem();
   try {
-    actions.configurePostmortem({ crew: ["a-hoist"] });
+    actions.configurePostmortem(HOST,{ crew: ["a-hoist"] });
     for (const crew of ["a-hoist", [42], ["a-ghost"], ["a-jib", "a-ghost"], null] as unknown as string[][]) {
-      assert.throws(() => actions.configurePostmortem({ crew }));
+      assert.throws(() => actions.configurePostmortem(HOST,{ crew }));
       assert.deepEqual(actions.postmortemSettings().crew, ["a-hoist"], "a refused change saves nothing");
     }
-    assert.deepEqual(actions.configurePostmortem({ driver: "codex" }).crew, ["a-hoist"], "other changes keep the crew");
+    assert.deepEqual(actions.configurePostmortem(HOST,{ driver: "codex" }).crew, ["a-hoist"], "other changes keep the crew");
     store.pruneAgents(["a-jib", "a-boom"]);
     assert.deepEqual(actions.postmortemSettings().crew, []);
     assert.equal(store.claimNextTask("a-jib")?.id, review.id);
@@ -273,10 +275,10 @@ test("post-mortem crew: unknown members are refused, and departed ones can't str
 test("post-mortem crew: agents report it, and activating someone else wouldn't help a named review", () => {
   const { store, actions } = crewWithPostmortem();
   try {
-    actions.configurePostmortem({ crew: ["a-hoist"] });
+    actions.configurePostmortem(HOST,{ crew: ["a-hoist"] });
     assert.deepEqual(store.listAgents().filter((a) => a.runsPostmortems).map((a) => a.id), ["a-hoist"]);
     assert.equal(store.queuedForAnyone(), 0);
-    actions.configurePostmortem({ crew: [] });
+    actions.configurePostmortem(HOST,{ crew: [] });
     assert.deepEqual(store.listAgents().filter((a) => a.runsPostmortems), []);
     assert.equal(store.queuedForAnyone(), 1);
   } finally { store.close(); }
@@ -287,7 +289,7 @@ test("opening an older database links post-mortems from their queue note", () =>
   const file = join(dir, "crane.db");
   let store = new Store(file);
   try {
-    new OperatorActions(store).configurePostmortem({ when: "always" });
+    new OperatorActions(store).configurePostmortem(HOST,{ when: "always" });
     const repo = store.addRepo({ path: "/example" });
     const base = { kind: "maintenance" as const, title: "Feature", brief: "", repoId: repo.id, autonomy: "observe" as const };
     const source = store.createTask(base);
@@ -313,7 +315,7 @@ test("factory: a named on-call member runs post-mortems without taking other wor
     run: async () => ({ report: { summary: "Reviewed", findings: [], changedFiles: [] } }),
   };
   store.upsertAgent({ id: "a-hoist", name: "Hoist", driver: "simulated" });
-  actions.configurePostmortem({ crew: ["a-hoist"], when: "always" });
+  actions.configurePostmortem(HOST,{ crew: ["a-hoist"], when: "always" });
   // Everyone is on-call, so only the call-in can start anything.
   store.setSetting("crew_active_a-jib", "false");
   const factory = new Factory(store, [driver], { crewSize: 1, tickMs: 10, buildDashboard: false });
@@ -344,7 +346,7 @@ test("post-mortems run with their saved overrides while ordinary tasks use the a
     name, label: name, available: async () => true,
     run: async (ctx) => { seen.push(ctx); return { report: { summary: "Reviewed", findings: [], changedFiles: [] } }; },
   }));
-  actions.configurePostmortem({ driver: "claude-code", effort: "low", when: "always" });
+  actions.configurePostmortem(HOST,{ driver: "claude-code", effort: "low", when: "always" });
   store.setSetting("driver_model:claude-code", "opus");
   store.setSetting("driver_effort:claude-code", "max");
   const base = { kind: "maintenance" as const, title: "Feature", brief: "", repoId: repo.id, autonomy: "observe" as const, driver: "codex" };
@@ -352,7 +354,7 @@ test("post-mortems run with their saved overrides while ordinary tasks use the a
   store.setStatus(source.id, "merging");
   const review = store.completeMerge(source.id, "Merged", {})!;
   const ordinary = actions.createTask({ ...base, driver: "claude-code" });
-  actions.configurePostmortem({ driver: "codex", effort: "minimal" });
+  actions.configurePostmortem(HOST,{ driver: "codex", effort: "minimal" });
   const factory = new Factory(store, drivers, { crewSize: 1, tickMs: 10, buildDashboard: false });
   t.after(async () => { await factory.stop(); store.close(); });
   factory.start();

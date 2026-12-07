@@ -170,7 +170,7 @@ test("auto mode: classifier blocks are recorded once with their reason and a rul
     const added = store.addRepo({ path: repo.path, name: repo.name });
     for (const rule of blocked[0]!.rules) {
       assert.equal(overlapsDenied(rule, ALWAYS_DENIED), false);
-      new OperatorActions(store).allowTool(added.id, rule);
+      new OperatorActions(store).allowTool({ kind: "host", name: "test" }, added.id, rule);
     }
     assert.deepEqual(store.repoTools(added.id).allowed, expected, "the existing Allow flow takes the suggestion");
   } finally { store.close(); }

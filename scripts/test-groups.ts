@@ -85,7 +85,7 @@ export const TEST_GROUPS: readonly TestGroup[] = [
     id: "http-factory", kind: "integration", projects: ["@crane/http-server"],
     // Exercise the same domain through HTTP and the underlying services.
     suites: suites(
-      "api-after-merge", "api-goals", "api-scheduling", "api-storage", "command-access", "follow-up", "goal-agents",
+      "api-admin-settings", "api-after-merge", "api-goals", "api-scheduling", "api-storage", "command-access", "follow-up", "goal-agents",
       "lookouts", "pre-approve", "prerequisites", "remove-repo", "role-runs", "screenshots", "visual-review",
     ),
   },

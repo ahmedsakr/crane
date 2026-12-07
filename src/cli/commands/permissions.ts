@@ -45,7 +45,7 @@ function registerBlocked(program: Command, { store }: CliContext): void {
     });
 }
 
-function registerRuleDecisions(program: Command, { store, actions }: CliContext): void {
+function registerRuleDecisions(program: Command, { store, actions, host }: CliContext): void {
   program
     .command("allow")
     .description("Let agents in a repo run a command they were blocked from")
@@ -55,7 +55,7 @@ function registerRuleDecisions(program: Command, { store, actions }: CliContext)
     .action((input: string, opts: { repo?: string; task?: string }) => {
       try {
         const r = repoForRule(store, input, opts.repo);
-        actions.allowTool(r.id, input, opts.task);
+        actions.allowTool(host, r.id, input, opts.task);
         ui.ok(`Allowed ${pc.bold(ruleLabel(toRule(input)))} for ${r.name}  ${ui.dim("agents can run it from their next task")}`);
       } catch (err) {
         ui.fail(errorMessage(err));
@@ -86,7 +86,7 @@ function registerRuleDecisions(program: Command, { store, actions }: CliContext)
     .action((input: string, opts: { repo: string }) => {
       try {
         const r = repoForRule(store, input, opts.repo);
-        actions.disallowTool(r.id, input);
+        actions.disallowTool(host, r.id, input);
         ui.ok(`Stopped allowing ${pc.bold(ruleLabel(toRule(input)))} for ${r.name}`);
       } catch (err) {
         ui.fail(errorMessage(err));

@@ -11,6 +11,8 @@ import { pruneOrphanScreenshots } from "../packages/storage/dist/screenshots.js"
 import { OperatorActions } from "@crane/factory/actions";
 import { clock, cutoff, day, old, setupRetention as setup } from "./support/retention-fixture.js";
 
+const HOST = { kind: "host", name: "test" } as const;
+
 test("retention: disabled by default, with no deletion or legacy vacuum on store open or tick", t => {
   const { store, task, ageEvents } = setup(t, true);
   const id = task();
@@ -137,7 +139,7 @@ test("retention: hourly maintenance converts legacy storage once and reacts to s
   const maintenance = new StorageMaintenance(store, message => logs.push(message));
   const actions = new OperatorActions(store);
   maintenance.tick(clock);
-  actions.configureRetention({ finishedTaskDays: 30 });
+  actions.configureRetention(HOST,{ finishedTaskDays: 30 });
   maintenance.tick(clock);
   assert.equal(store.db.pragma("auto_vacuum", { simple: true }), 2);
   assert.equal(store.listEvents(id).filter(e => e.type === "tool").length, 0);
@@ -149,7 +151,7 @@ test("retention: hourly maintenance converts legacy storage once and reacts to s
   assert.ok(store.listEvents(id).some(e => e.type === "tool"), "hourly throttle");
   maintenance.tick(clock + 3_600_000);
   assert.ok(!store.listEvents(id).some(e => e.type === "tool"));
-  actions.configureRetention({ finishedTaskDays: null });
+  actions.configureRetention(HOST,{ finishedTaskDays: null });
   store.addEvent(id, "tool", "Keep after disabling");
   ageEvents();
   maintenance.tick(clock + 2 * 3_600_000);

@@ -15,6 +15,8 @@ import { boundedProblems, failedCheckSummary } from "../packages/factory/src/whi
 import { temporaryRoot } from "./support/fixtures.js";
 import { sh } from "./support/git.js";
 
+const HOST = { kind: "host", name: "test" } as const;
+
 process.env.CRANE_HOME = mkdtempSync(join(tmpdir(), "crane-home-"));
 
 const WHITESPACE = /^git diff --check [0-9a-f]{40}\.\.HEAD$/;
@@ -47,7 +49,7 @@ async function workRun(ctx: TestContext, text: string, autonomy: Autonomy, preAp
   sh(checkout, "commit", "-q", "-m", "start");
   const store = new Store(join(root, "crane.db"));
   const actions = new OperatorActions(store);
-  const repo = await actions.connectRepo(checkout, "whitespace");
+  const repo = await actions.connectRepo(HOST,checkout, "whitespace");
   store.setRepoChecks(repo.id, ["true"]);
   const task = actions.createTask({ kind: "maintenance", title: "Fix the retries", brief: "", repoId: repo.id, autonomy });
   if (preApprove) store.setPreApproval(task.id, true);

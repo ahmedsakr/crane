@@ -26,7 +26,7 @@ async function setup(t: TestContext) {
   const store = new Store(join(root, "crane.db"));
   onFixtureCleanup(t, () => store.close());
   const actions = new OperatorActions(store);
-  const repo = await actions.connectRepo(checkout, "site");
+  const repo = await actions.connectRepo(HOST, checkout, "site");
   store.setRepoChecks(repo.id, ["true"]);
   return { root, store, actions, repo, checkout };
 }

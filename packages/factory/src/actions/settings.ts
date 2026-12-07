@@ -1,26 +1,35 @@
-import { isTunable, type PostmortemSettings, type RetentionSettings } from "@crane/contracts";
+import { ADMIN_ONLY, isTunable, type EventActor, type PostmortemSettings, type RetentionSettings } from "@crane/contracts";
 import type { Store } from "@crane/storage";
 import {
   checkDriver, checkDriverSettings, checkPostmortemCostThreshold, checkPostmortemWhen, normalizeDriverSetting,
   type PostmortemInput,
 } from "../action-inputs.js";
+import { asAdmin } from "./access-rules.js";
 
-export function configureRetention(store: Store, input: RetentionSettings): RetentionSettings {
-  if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Expected retention settings");
-  const days = input.finishedTaskDays;
-  if (days !== null && (!Number.isInteger(days) || days < 1 || days > 36500)) {
-    throw new Error("Retention days must be a whole number from 1 to 36500, or null to keep all history");
-  }
-  store.setSetting("retention_finished_task_days", days === null ? "" : String(days));
-  return store.retentionSettings();
+/** Admins only: retention decides when Crane deletes finished tasks' history. */
+export function configureRetention(store: Store, by: EventActor, input: RetentionSettings): RetentionSettings {
+  return asAdmin(store, by, () => {
+    if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Expected retention settings");
+    const days = input.finishedTaskDays;
+    if (days !== null && (!Number.isInteger(days) || days < 1 || days > 36500)) {
+      throw new Error("Retention days must be a whole number from 1 to 36500, or null to keep all history");
+    }
+    store.setSetting("retention_finished_task_days", days === null ? "" : String(days));
+    return store.retentionSettings();
+  }, ADMIN_ONLY.factory);
 }
 
 /**
- * The agent, model, and effort are captured when a merge queues its read-only
+ * Admins only, because post-mortems run agents on the host after merges. The
+ * agent, model, and effort are captured when a merge queues its read-only
  * post-mortem. `crew` names who runs them, and applies to those already waiting;
  * an empty list leaves them to any active member.
  */
-export function configurePostmortem(store: Store, input: PostmortemInput): PostmortemSettings {
+export function configurePostmortem(store: Store, by: EventActor, input: PostmortemInput): PostmortemSettings {
+  return asAdmin(store, by, () => savePostmortem(store, input), ADMIN_ONLY.factory);
+}
+
+function savePostmortem(store: Store, input: PostmortemInput): PostmortemSettings {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Expected post-mortem settings");
   const saved = store.postmortemSettings();
   const driver = input.driver === undefined ? saved.driver : checkDriver(input.driver);

@@ -13,6 +13,8 @@ import { SimulatedDriver } from "@crane/agent-drivers";
 import type { AgentDriver } from "@crane/agent-protocol";
 import type { Report } from "@crane/contracts";
 
+const HOST = { kind: "host", name: "test" } as const;
+
 async function setup(ctx: TestContext) {
   testHome(ctx);
   const root = temporaryRoot(ctx, "crane-worktrees-");
@@ -24,7 +26,7 @@ async function setup(ctx: TestContext) {
   const store = new Store(join(root, "crane.db"));
   onFixtureCleanup(ctx, () => store.close());
   const actions = new OperatorActions(store);
-  const repo = await actions.connectRepo(checkout, "worktrees");
+  const repo = await actions.connectRepo(HOST,checkout, "worktrees");
   store.setRepoChecks(repo.id, ["true"]);
   return { store, actions, repo, checkout };
 }

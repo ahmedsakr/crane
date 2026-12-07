@@ -1,12 +1,15 @@
 import type { Hono } from "hono";
 import type { RoleRunOptions } from "@crane/contracts";
+import { requestActor } from "../auth.js";
 import { boundedJson, optionalJsonObject } from "../body.js";
 import type { RouteDeps } from "./deps.js";
 import { taskPayloads } from "./task-payloads.js";
 
-/** Crew members, their maintenance runs, and their recurring schedules. */
+/** Crew members, their maintenance runs, and their recurring schedules. Only admins and the host change a member. */
 export function registerCrewRoutes(api: Hono, { store, actions }: RouteDeps): void {
-  api.post("/agents/:id", async (c) => c.json(await actions.configureCrew(c.req.param("id"), await boundedJson(c.req.raw))));
+  api.post("/agents/:id", async (c) =>
+    c.json(await actions.configureCrew(requestActor(c), c.req.param("id"), await boundedJson(c.req.raw))),
+  );
   /** Start a crew member's maintenance run, assigned to them. */
   api.post("/agents/:id/run", async (c) => {
     const task = await actions.runRole(c.req.param("id"), await optionalJsonObject<RoleRunOptions>(c.req.raw));

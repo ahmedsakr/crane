@@ -29,7 +29,7 @@ export async function remoteSetup(t: TestContext) {
   let now = Date.now();
   const clock = () => now;
   const actions = new OperatorActions(store, clock);
-  const repo = await actions.connectRepo(checkout, "remote");
+  const repo = await actions.connectRepo({ kind: "host", name: "test" }, checkout, "remote");
   const at = new Date(now).toISOString();
   const owner = store.access.createOperator({ username: "robin", name: "Robin", role: "operator", passwordHash: "unused", at });
   const { id: runnerId } = store.runners.create({ operatorId: owner.id, name: "laptop", tokenHash: "digest", at });

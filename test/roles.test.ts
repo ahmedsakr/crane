@@ -7,6 +7,8 @@ import { Factory } from "@crane/factory/runtime";
 import { SimulatedDriver } from "@crane/agent-drivers";
 import { MAINTENANCE_ROLE, MAINTENANCE_ROLES } from "@crane/contracts";
 
+const HOST = { kind: "host", name: "test" } as const;
+
 const until = async (ok: () => boolean, what: string) => {
   for (let i = 0; i < 500 && !ok(); i++) await new Promise((r) => setTimeout(r, 10));
   assert.ok(ok(), `timed out waiting for ${what}`);
@@ -43,12 +45,12 @@ test("store: an assigned task is claimed only by its member, and a dedicated mem
 
 test("crew: roles are checked, persist, and can be cleared", async () => {
   const { store, actions } = setup();
-  await assert.rejects(actions.configureCrew("a-jib", { role: "astrology" }), /Unknown maintenance role/);
-  await actions.configureCrew("a-jib", { role: "code-quality" });
+  await assert.rejects(actions.configureCrew(HOST,"a-jib", { role: "astrology" }), /Unknown maintenance role/);
+  await actions.configureCrew(HOST,"a-jib", { role: "code-quality" });
   assert.equal(store.listAgents().find((a) => a.id === "a-jib")!.role, "code_quality", "dashes are accepted");
-  await actions.configureCrew("a-jib", { active: false });
+  await actions.configureCrew(HOST,"a-jib", { active: false });
   assert.equal(store.listAgents().find((a) => a.id === "a-jib")!.role, "code_quality", "other settings leave the role alone");
-  await actions.configureCrew("a-jib", { role: "none" });
+  await actions.configureCrew(HOST,"a-jib", { role: "none" });
   assert.equal(store.listAgents().find((a) => a.id === "a-jib")!.role, null);
   store.setSetting("crew_role_a-jib", "retired-role");
   assert.equal(store.listAgents().find((a) => a.id === "a-jib")!.role, null, "an unknown saved role reads as none");
@@ -60,9 +62,9 @@ test("actions: starting a member's run queues a maintenance task on Crane, for t
   await assert.rejects(actions.runRole("a-nobody"), /No crew member/);
   await assert.rejects(actions.runRole("a-boom"), /Boom has no maintenance role/);
 
-  await actions.configureCrew("a-boom", { role: "security", active: false });
+  await actions.configureCrew(HOST,"a-boom", { role: "security", active: false });
   await assert.rejects(actions.runRole("a-boom"), /Boom is on-call/);
-  await actions.configureCrew("a-boom", { active: true });
+  await actions.configureCrew(HOST,"a-boom", { active: true });
 
   const t = await actions.runRole("a-boom");
   assert.equal(t.kind, "maintenance");
@@ -105,8 +107,8 @@ test("factory: a member with a role works only the runs started for it", async (
   });
   factory.start();
 
-  await actions.configureCrew("a-boom", { role: "security", active: true });
-  await actions.configureCrew("a-jib", { active: false });
+  await actions.configureCrew(HOST,"a-boom", { role: "security", active: true });
+  await actions.configureCrew(HOST,"a-jib", { active: false });
   const general = actions.createTask({ kind: "maintenance", title: "General", brief: "", repoId: repo.id, autonomy: "observe" });
   await new Promise((r) => setTimeout(r, 60));
   assert.equal(store.getTask(general.id)!.status, "queued", "Boom leaves general work for the rest of the crew");
@@ -116,7 +118,7 @@ test("factory: a member with a role works only the runs started for it", async (
   assert.equal(store.getTask(run.id)!.agentId, "a-boom");
   assert.equal(store.getTask(general.id)!.status, "queued");
 
-  await actions.configureCrew("a-jib", { active: true });
+  await actions.configureCrew(HOST,"a-jib", { active: true });
   await until(() => finished(store, general.id), "Jib to take the general task");
   assert.equal(store.getTask(general.id)!.agentId, "a-jib");
 });

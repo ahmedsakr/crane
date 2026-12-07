@@ -105,10 +105,13 @@ export function profile(operator: OperatorRecord): OperatorProfile {
   return { id, username, name, role, createdAt, lastSeenAt };
 }
 
-/** Run `fn` atomically after checking, inside the same transaction, that `by` may manage operators. */
-export function asAdmin<T>(store: Store, by: EventActor, fn: () => T): T {
+/**
+ * Run `fn` atomically after checking, inside the same transaction, that `by` is an admin. `message` says what was
+ * refused; it defaults to managing operators.
+ */
+export function asAdmin<T>(store: Store, by: EventActor, fn: () => T, message?: string): T {
   return store.transaction(() => {
-    requireAdmin(store, by);
+    requireAdmin(store, by, message);
     return fn();
   }, { immediate: true });
 }
