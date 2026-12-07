@@ -1,71 +1,84 @@
 # Crane containers
 
-A Crane container (a *runner*) is compute an operator registers so that their
-tasks' agents run on their own Claude Code and Codex sign-ins instead of the
-factory's. The factory keeps everything else: review checks, operator
-approval, merge checks and landing the branch.
+A Crane container (called a *runner* in the CLI) runs task agents on a machine
+you register, using your own Claude Code or Codex sign-ins. Review checks,
+visual review, approval, merge checks and landing the branch stay on the factory.
 
-**Crane stores no agent credentials for container tasks.** You sign in to
-Claude Code and Codex on the container itself, and those sign-ins never leave
-it. The factory keeps only a SHA-256 digest of the container's token, never
-the token. Review checks, merge checks, approval and merging always run on the
-factory, never on a container.
+![The Containers panel in Your account with a list of containers and the Add a container button](../images/account-containers.png)
 
-## Before you start
+## Do it
 
-You need:
+### Before you start
 
 - A signed-in operator account on the factory. Containers belong to an
   operator, and only their owner can send work to one.
 - A factory address the container can reach, such as
   `https://crane.example.com`. A factory reachable from other machines needs
   sign-in and an https public URL (see
-  [Reaching the dashboard from another machine](../README.md#reaching-the-dashboard-from-another-machine)).
+  [Reaching the dashboard from another machine](../../README.md#reaching-the-dashboard-from-another-machine)).
 - On the container's machine: Node 20, Git, a Crane build that includes
   `crane runner start`, and at least one of Claude Code or Codex. For Codex on
-  Linux, `bwrap` must work there too (see [Agents](../README.md#quick-start)).
+  Linux, `bwrap` must work there too (see [What `crane setup` checks](getting-started.md#what-crane-setup-checks)).
   The container installs each repository's dependencies itself, so it needs
   whatever network access those installs use. To take screenshots for UI tasks
   it also needs the browser the repository's screenshot tool uses.
 
-## Setting one up
+### Set up a container
 
-1. **Register it.** On the dashboard, open **Your account → Containers → Add a
-   container**, choose a name and how many jobs it runs at once, then copy the
-   start command. From the CLI, an operator runs
-   `crane runners add <name> --capacity 2 --as-operator <username>`, and the
-   factory's host runs `crane runners add <name> --operator <username>` to add
-   one for an operator. Crane shows the token once, in the start command. Keep
-   it private. If you lose it, use **Rotate token** (or
-   `crane runners rotate <id>`), which also disconnects the old one.
-2. **Sign in to the agents** on the container's machine, as the user that will
-   run `crane runner start`:
-   - Claude Code: run `claude` once and log in (`/login`), then quit.
-   - Codex: run `codex login`.
+Register containers only for operators you trust to push a branch. The factory
+checks a container's commits before accepting them, and review and merge checks
+execute the code the container returns with the factory's permissions.
 
-   The container reports which agents answer there, so sign in to every agent
-   you want to offer. Check with `claude -p "say hi"` and `codex exec "say hi"`
-   if you're unsure.
-3. **Start it** with the command Crane printed:
+| Step | Dashboard | CLI |
+| --- | --- | --- |
+| Register the container | Open **Your account → Containers → Add a container**, choose a name and how many jobs it can run at once, then copy the start command. | As an operator, use `crane runners add <name> --capacity 2 --as-operator <username>`. The factory host can register one for an operator with `crane runners add <name> --operator <username>`. |
 
-   ```sh
-   printf '%s\n' '<token>' | crane runner start --url https://crane.example.com --token-stdin
-   ```
+Crane shows the token once in the start command. Keep the command private. If
+you lose it, choose **Rotate token** or run `crane runners rotate <id>` to revoke
+the old token and disconnect the old runner. Start it with the new command.
 
-   or keep the token in a file only the container's user can read:
+On the container's machine, sign in as the user who will run `crane runner start`.
+For Claude Code, run `claude`, log in with `/login` and quit. For Codex, run
+`codex login`. Sign in to every agent you want to offer. Try
+`claude -p "say hi"` and `codex exec "say hi"` to verify their sign-ins.
 
-   ```sh
-   crane runner start --url https://crane.example.com --token-file ~/.crane-runner-token
-   ```
+Run the copied start command on that machine with a Crane build that includes
+`crane runner start`. Its URL must be reachable from the container's machine.
 
-4. **Check it's online.** It shows as online under **Container lanes** on the
-   Crew page within 15 seconds, and in `crane runners list`.
-5. **Send work to it.** Choose it under **Runs on** when creating a task, or
-   when changing the agent of a queued task. To send all your new tasks there,
-   open its row in your account and choose **Send my tasks here by default**.
-   From the CLI: `crane do --runner <id> "…"` and
-   `crane change-agent <task> --runner <id>` (`--runner none` returns a task
-   to the factory's crew).
+```sh
+printf '%s\n' '<token>' | crane runner start --url https://crane.example.com --token-stdin
+```
+
+You can also keep the token in a file only the container's user can read.
+
+```sh
+crane runner start --url https://crane.example.com --token-file ~/.crane-runner-token
+```
+
+### Send work to the container
+
+| Step | Dashboard | CLI |
+| --- | --- | --- |
+| Check it's online | Look under **Container lanes** on **Crew**. The container appears online within 15 seconds and reports which agents answer there. | `crane runners list` |
+| Route a new or queued task | Choose the container under **Runs on** when creating a task or changing the agent of a queued task. | `crane do --runner <id> "…"` or `crane change-agent <task> --runner <id>`. Use `--runner none` to return a task to the factory's crew. |
+| Route new tasks there by default | Open the container's row in your account and choose **Send my tasks here by default**. | This preference is set in the dashboard. |
+
+## What happens
+
+The container runs the task's agent using the sign-ins on its own machine.
+Post-mortems, retries and follow-ups of a routed task go to the same container.
+If it's gone, route them elsewhere with **Change agent**.
+
+Crane stores no agent credentials for container tasks. Your sign-ins stay on the
+container, and the factory stores only a SHA-256 digest of the container's token.
+The factory [handles review and merging](#what-stays-on-the-factory).
+
+## Details
+
+### Start and manage containers
+
+Use `crane runners add|list|rename|capacity|rotate|remove` to manage containers
+from the CLI.
 
 `crane runner start` takes the token from exactly one of `--token-file <path>`,
 `--token-stdin` or the `CRANE_RUNNER_TOKEN` variable. There is no option that
@@ -82,7 +95,7 @@ Other options:
 `crane runner` never opens a factory database; it only talks to the factory's
 `/api/runner/*` endpoints with its bearer token.
 
-## Example Dockerfile
+### Example Dockerfile
 
 ```dockerfile
 FROM node:20-bookworm
@@ -121,7 +134,7 @@ that volume. Codex's sandbox needs `bwrap` to create namespaces inside the
 container; if Codex commands fail there, sign in only to Claude Code or give
 the container what `bwrap` needs, and never turn Codex's sandbox off.
 
-## Capacity
+### Capacity
 
 A container runs at most `--capacity` jobs at once, 1 to 8. It reports its
 capacity with every heartbeat, and that replaces the number chosen when it was
@@ -135,7 +148,7 @@ a routed task is approved, a crew slot lands it, but its conflict-resolution
 and check-fix runs still go to the container and share its capacity. Extra
 jobs wait queued until a slot frees up.
 
-## Offline and stopping
+### Offline and stopping
 
 A container that hasn't sent a heartbeat for 60 seconds reads as offline.
 
@@ -160,10 +173,7 @@ A container that hasn't sent a heartbeat for 60 seconds reads as offline.
   back to the queue with a note asking for another container; choose one, or
   the crew, with **Change agent**.
 
-Post-mortems, retries and follow-ups of a routed task go to the same
-container. If it's gone, route them elsewhere with **Change agent**.
-
-## What it does with each job
+### What it does with each job
 
 Every 15 seconds the container sends a heartbeat with the agents signed in
 there, its capacity and the jobs it is running, which renews their leases. In
@@ -180,7 +190,7 @@ between it claims queued jobs until it is full. For each job it:
 3. Installs dependencies from the lockfile and runs the real Claude Code or
    Codex driver there. Crane's command guard and Codex's sandbox apply exactly
    as on the factory, with the container's clone as the protected checkout and
-   `--home` as Crane's home (see [the command guard](command-guard.md#on-containers)).
+   `--home` as Crane's home (see [the command guard](../command-guard.md#on-containers)).
    There is no factory CLI on a container, so agents there can't read other
    tasks' logs.
 4. Streams the agent's notes, tool calls, findings, errors and refusals to the
@@ -194,7 +204,7 @@ between it claims queued jobs until it is full. For each job it:
 Network failures are retried with backoff; a finished result is retried until
 the factory takes it or refuses it.
 
-## What travels between the factory and a container
+### What travels between the factory and a container
 
 **Sent to the container**, in each job:
 
@@ -222,7 +232,7 @@ agent's final message and usage, up to 12 screenshots of at most 10 MiB each,
 and the commits (work jobs) or tree (merge jobs) as a bundle of at most
 256 MiB.
 
-## What stays on the factory
+### What stays on the factory
 
 - **Review checks** run on the factory, in its own worktree, after it has
   applied the container's commits.
@@ -236,7 +246,7 @@ and the commits (work jobs) or tree (merge jobs) as a bundle of at most
   container can't supply validation results, and the factory records its own
   check results.
 
-## Requiring containers
+### Requiring containers
 
 An admin can require containers for every operator: tick **Require containers
 for operators** under **Container lanes** on the Crew page, or run
@@ -247,7 +257,7 @@ a container first if they have none. The factory's host (the local CLI) can
 still queue crew tasks. The default is `off`; `crane runners required` shows
 the current setting.
 
-## Trust
+### Trust
 
 - **Results are untrusted.** Everything a container sends back is checked by
   the factory's own code before it lands. Event types are filtered to notes,
@@ -270,8 +280,13 @@ the current setting.
   separate user. Crane's guard refuses Claude Code commands that touch the
   sign-in directories (`~/.claude*`, `~/.codex`) as credentials, but it
   doesn't know about the token file, and it is best-effort
-  ([its limits](command-guard.md)).
+  ([its limits](../command-guard.md)).
 - **The token is the container's identity.** Anyone with it can claim jobs
   routed to that container and see their repositories. Failed tokens are
   rate-limited per client. Rotate it if it leaks, and remove containers you
   no longer use.
+
+## Related
+
+- [Public hosting and sign-in](../security.md)
+- [Getting started](getting-started.md)

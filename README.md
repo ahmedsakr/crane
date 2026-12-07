@@ -250,7 +250,7 @@ Start a run with the button on their row (**Review security**, **Reduce duplicat
 
 Use a container to run tasks with your own Claude Code or Codex sign-in. In the dashboard, open **Your account → Containers → Add a container**, choose a name and how many jobs it can run at once, then copy the start command. Crane shows the token once. Keep the command private.
 
-On the computer that will run the jobs, sign in to Claude Code or Codex and run the copied command with a Crane build that includes `crane runner start`. The URL in the command must be reachable from that computer. The container appears online on the Crew page after it connects. See [Crane containers](docs/runners.md) for its options, what it does with each job, and an example Dockerfile.
+On the computer that will run the jobs, sign in to Claude Code or Codex and run the copied command with a Crane build that includes `crane runner start`. The URL in the command must be reachable from that computer. The container appears online on the Crew page after it connects. See [Crane containers](docs/guide/containers.md) for its options, what it does with each job, and an example Dockerfile.
 
 Choose it under **Runs on** when creating a task or changing the agent of a queued task. To use it for new tasks by default, open its row in your account and choose **Send my tasks here by default**. From the CLI, use `crane do --runner <id> "…"` or `crane change-agent <task> --runner <id>` (`--runner none` returns it to the crew), and manage containers with `crane runners add|list|rename|capacity|rotate|remove`. Retries, follow-ups and post-mortems of a routed task go to the same container.
 
@@ -565,5 +565,5 @@ limit. Checks must leave the commit and tracked files unchanged.
 Crane can research an outcome, revise a dependency-ordered plan with operator
 feedback, and run approved work across Claude Code and Codex crew slots. Open
 **Goals** in the dashboard or use `crane goals create --repo <repo> "desired outcome"`.
-See [Goals](docs/goals.md) for approval, automatic merging, retries and CLI commands.
+See [Goals](docs/guide/goals.md) for approval, automatic merging, retries and CLI commands.
 
