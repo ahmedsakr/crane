@@ -26,7 +26,7 @@ Do not treat `npm ci --dry-run` as a read-only lockfile check. [The TypeScript s
 
 ## Running the factory
 
-`npm run dev` runs the factory on :4471 and the UI with hot reload on :5173.
+`npm run dev` runs the factory on port 4471 and the UI with hot reload on port 5173. Set `CRANE_DRIVER=simulated` for a simulated agent, or set `CRANE_DRIVER` to `claude-code` or `codex` to use a real agent.
 
 `npm run crane -- <cmd>` runs the CLI from source, including the workspace preflight and package builds. Direct `npx tsx src/cli/index.ts <cmd>` calls need `npm run build:packages` first.
 
@@ -38,7 +38,7 @@ Demo data: `CRANE_HOME=/tmp/crane-demo npx tsx scripts/seed-demo.ts`, then `serv
 
 The dashboard on :4471 serves whichever build is newest: Crane's own build of the latest merge to its repo (`$CRANE_HOME/builds/<sha>`, made by `packages/factory/src/dashboard.ts` after each factory-repo merge and on `crane serve`), or the checkout's `web/dist`. If the operator reports that a fixed UI bug is still there, check which build is served (`uiCommit` in `/api/overview`), whether that build failed (a note on the merged task), and whether their tab needs a reload.
 
-Backend changes need a separate rebuild and restart when `bin/crane.js` runs `dist/`. `/api/overview` reports `factory.factoryOutdated`, and the dashboard shows a notice when the running build is older than its checkout's `src/`. The notice stays until restart even if someone rebuilds on disk. Dashboard builds and page reloads do not update the running backend.
+Backend changes need a separate rebuild and restart when `bin/crane.js` runs `dist/`. `/api/overview` reports `factory.factoryOutdated`, and the dashboard shows a notice when the running build is older than its checkout's backend or workspace package inputs. The notice stays until restart even if someone rebuilds on disk. Dashboard builds and page reloads do not update the running backend. See [package build inputs](architecture.md#package-builds).
 
 ## Inspecting live factory state
 
