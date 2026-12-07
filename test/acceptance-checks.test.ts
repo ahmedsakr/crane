@@ -13,6 +13,8 @@ import { Factory } from "@crane/factory/runtime";
 import { systemPrompt, userPrompt } from "../packages/agent-drivers/src/prompts.js";
 import { sh } from "./support/git.js";
 
+const HOST = { kind: "host", name: "test" } as const;
+
 process.env.CRANE_HOME = mkdtempSync(join(tmpdir(), "crane-accept-checks-home-"));
 
 const CANDIDATE = "c".repeat(40);
@@ -180,7 +182,7 @@ test("acceptance checks: a real run with no agent evidence merges on Crane's res
   sh(checkout, "commit", "-q", "-m", "start");
   const store = new Store(join(root, "crane.db"));
   const actions = new OperatorActions(store);
-  const repo = await actions.connectRepo(checkout, "accept-checks");
+  const repo = await actions.connectRepo(HOST,checkout, "accept-checks");
   store.setRepoChecks(repo.id, ["true"]);
   const task = actions.createTask({ kind: "maintenance", title: "Fix the retries", brief: "", repoId: repo.id, autonomy: "propose", preApprove: true, acceptanceChecks: ["true"] });
   const factory = new Factory(store, new SimulatedDriver(2), { crewSize: 1, tickMs: 10 });

@@ -198,9 +198,9 @@ export async function factoryHome(t: TestContext) {
   const store = new Store(dbPath());
   onFixtureCleanup(t, () => store.close());
   const actions = new OperatorActions(store);
-  const repo = await actions.connectRepo(checkout, "e2e");
+  const repo = await actions.connectRepo(HOST, checkout, "e2e");
   store.setRepoChecks(repo.id, ["node verify.mjs"]);
-  actions.configurePostmortem({ when: "always" });
+  actions.configurePostmortem(HOST, { when: "always" });
   await actions.addOperator(HOST, { username: "robin", name: "Robin", role: "admin", password: PASSWORDS.robin });
   await actions.addOperator(HOST, { username: "kai", name: "Kai", role: "operator", password: PASSWORDS.kai });
   return { home, root, checkout, store, repo };

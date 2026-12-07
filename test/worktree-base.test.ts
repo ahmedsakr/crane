@@ -13,6 +13,8 @@ import { Factory } from "@crane/factory/runtime";
 import { createWorktree, diffForTask, finalizeWorktree, PreparationHold } from "../packages/factory/src/git.js";
 import { siblingTasksFor } from "../packages/factory/src/task-context.js";
 
+const HOST = { kind: "host", name: "test" } as const;
+
 process.env.CRANE_HOME = mkdtempSync(join(tmpdir(), "crane-base-home-"));
 
 /** A checkout of main and a bare origin, in step. `other` is a second clone that pushes past the checkout. */
@@ -31,7 +33,7 @@ async function setup() {
   sh(root, "clone", "-q", origin, other);
   const store = new Store(join(root, "crane.db"));
   const actions = new OperatorActions(store);
-  const repo = await actions.connectRepo(checkout, "base");
+  const repo = await actions.connectRepo(HOST,checkout, "base");
   store.setRepoChecks(repo.id, ["true"]);
   const make = (extra: Partial<NewTask> = {}, autonomy: Autonomy = "propose") =>
     actions.createTask({ kind: "maintenance", title: "Work", brief: "", repoId: repo.id, autonomy, ...extra });
@@ -282,7 +284,7 @@ test("prerequisite commits: the merge commit, else where main landed, and nothin
     const legacy = landedTask(null);
     const noBranch = make();
     store.setStatus(noBranch.id, "done", "Done");
-    const elsewhere = await actions.connectRepo(mkdtempInit(), "elsewhere");
+    const elsewhere = await actions.connectRepo(HOST,mkdtempInit(), "elsewhere");
     assert.notEqual(elsewhere.id, repo.id);
     const otherRepo = actions.createTask({ kind: "maintenance", title: "Elsewhere", brief: "", repoId: elsewhere.id, autonomy: "propose" });
     store.setStatus(otherRepo.id, "merged", "Merged", { merge: { commit: "ccc" } });

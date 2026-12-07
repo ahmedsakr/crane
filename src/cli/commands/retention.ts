@@ -3,7 +3,7 @@ import type { Command } from "commander";
 import type { CliContext } from "../context.js";
 import * as ui from "../ui.js";
 
-export function registerRetention(program: Command, { actions }: CliContext): void {
+export function registerRetention(program: Command, { actions, host }: CliContext): void {
   program
     .command("retention")
     .description("Show or choose how long to keep routine history for finished tasks")
@@ -15,7 +15,7 @@ export function registerRetention(program: Command, { actions }: CliContext): vo
         if (opts.days !== undefined && !/^\d+$/.test(opts.days)) throw new Error("--days takes a whole number from 1 to 36500");
         const finishedTaskDays = opts.disable ? null : Number(opts.days);
         const settings = opts.disable || opts.days !== undefined
-          ? actions.configureRetention({ finishedTaskDays })
+          ? actions.configureRetention(host, { finishedTaskDays })
           : actions.retentionSettings();
         console.log(settings.finishedTaskDays === null ? "  Storage retention: disabled; keep all history"
           : `  Storage retention: ${settings.finishedTaskDays} days after tasks finish`);

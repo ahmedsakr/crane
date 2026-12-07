@@ -1,9 +1,26 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../../lib/api";
 import { useToast } from "../../lib/toast";
+import { useAuth } from "../../lib/use-auth";
+import { AdminOnlyNote } from "../../components/AdminOnly";
 import { useSubmit } from "../../lib/use-submit";
 
+/** In place of the form for operators who aren't admins: what they'd look for, and why it isn't there. */
+function ConnectRepoNote() {
+  return (
+    <div className="card card-pad" style={{ marginTop: 20 }}>
+      <span className="card-title" style={{ display: "block" }}>Connect a repo</span>
+      <p style={{ margin: "8px 0 0" }}><AdminOnlyNote setting="repos" /></p>
+    </div>
+  );
+}
+
 export function ConnectRepoForm({ onConnected }: { onConnected: () => void }) {
+  const { admin } = useAuth();
+  return admin ? <ConnectForm onConnected={onConnected} /> : <ConnectRepoNote />;
+}
+
+function ConnectForm({ onConnected }: { onConnected: () => void }) {
   const toast = useToast();
   const [path, setPath] = useState("");
   const { busy, error, submit } = useSubmit();

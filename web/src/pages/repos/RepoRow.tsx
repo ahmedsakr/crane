@@ -4,11 +4,13 @@ import { useAction } from "../../lib/action";
 import { useApp } from "../../lib/app-context";
 import { accessChip } from "../../lib/command-access";
 import { newTaskInstruction, openTasksNote } from "../../lib/repos";
+import { useAuth } from "../../lib/use-auth";
 
 type ConnectedRepo = Overview["repos"][number];
 
 function AllowedTools({ repo }: { repo: ConnectedRepo }) {
   const { refresh } = useApp();
+  const { admin } = useAuth();
   const { run } = useAction(refresh);
   if (repo.tools.allowed.length === 0) return null;
   return (
@@ -17,14 +19,14 @@ function AllowedTools({ repo }: { repo: ConnectedRepo }) {
       {repo.tools.allowed.map((rule) => (
         <span className="chip" key={rule}>
           <span className="mono">{ruleLabel(rule)}</span>
-          <button
+          {admin && <button
             className="chip-x"
             aria-label={`Stop allowing ${ruleLabel(rule)}`}
             title={`Stop allowing ${ruleLabel(rule)}`}
             onClick={() => run(rule, () => api.disallowTool(repo.id, rule), `Stopped allowing ${ruleLabel(rule)} for ${repo.name}`)}
           >
             ×
-          </button>
+          </button>}
         </span>
       ))}
     </span>
@@ -36,6 +38,7 @@ export type RepoSheet = { kind: "checks" | "commands" | "after-merge"; repo: Con
 
 function RepoActions({ repo, onOpen }: { repo: ConnectedRepo; onOpen: (sheet: RepoSheet) => void }) {
   const { refresh, instruct } = useApp();
+  const { admin } = useAuth();
   const { run } = useAction(refresh);
   return (
     <span className="repo-actions">
@@ -51,7 +54,7 @@ function RepoActions({ repo, onOpen }: { repo: ConnectedRepo; onOpen: (sheet: Re
       <button className="btn btn-quiet btn-sm" onClick={() => instruct(newTaskInstruction(repo))}>
         New task
       </button>
-      {!repo.isFactory && (
+      {admin && !repo.isFactory && (
         <button
           className="btn btn-ghost btn-sm"
           onClick={() => run("disconnect", () => api.removeRepo(repo.id), `Disconnected ${repo.name}`)}

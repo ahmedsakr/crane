@@ -95,7 +95,7 @@ async function showCrew({ store, actions }: CliContext): Promise<void> {
   console.log(ui.hint(...next) + "\n");
 }
 
-function registerMemberCommands(agents: Command, { store, actions }: CliContext): void {
+function registerMemberCommands(agents: Command, { store, actions, host }: CliContext): void {
   agents
     .command("configure <member>")
     .description("Set a crew member's default agent, maintenance role, or active/on-call status")
@@ -107,7 +107,7 @@ function registerMemberCommands(agents: Command, { store, actions }: CliContext)
       try {
         if (opts.active && opts.onCall) throw new Error("Choose --active or --on-call");
         const a = crewMember(store, member);
-        const updated = await actions.configureCrew(a.id, {
+        const updated = await actions.configureCrew(host, a.id, {
           defaultDriver: opts.agent,
           role: opts.role,
           active: activeChoice(opts),
@@ -151,14 +151,14 @@ function registerRoles(agents: Command, { store }: CliContext): void {
     });
 }
 
-function registerAgentSettings(agents: Command, { actions }: CliContext): void {
+function registerAgentSettings(agents: Command, { actions, host }: CliContext): void {
   agents
     .command("use")
     .description("Choose the agent new tasks run on")
     .argument("<agent>", DRIVER_NAMES.join(" | "))
     .action(async (name: string) => {
       try {
-        const catalog = await actions.setDefaultDriver(name);
+        const catalog = await actions.setDefaultDriver(host, name);
         const d = catalog.find((x) => x.isDefault)!;
         ui.ok(`Factory default set to ${d.label}. Crew preferences, task choices, and resumed sessions take priority.`);
       } catch (err) {
@@ -178,7 +178,7 @@ function registerAgentSettings(agents: Command, { actions }: CliContext): void {
     .action(async (name: string, opts: { model?: string; effort?: string }) => {
       try {
         if (opts.model === undefined && opts.effort === undefined) throw new Error("Give --model, --effort, or both");
-        const catalog = await actions.configureDriver(name, opts);
+        const catalog = await actions.configureDriver(host, name, opts);
         const d = catalog.find((x) => x.name === name)!;
         ui.ok(`${d.label} runs on ${settingsLabel(d) ?? "its default model and effort"} from its next run.`);
       } catch (err) {
@@ -187,7 +187,7 @@ function registerAgentSettings(agents: Command, { actions }: CliContext): void {
     });
 }
 
-function registerPostmortem(agents: Command, { store, actions }: CliContext): void {
+function registerPostmortem(agents: Command, { store, actions, host }: CliContext): void {
   agents
     .command("postmortem")
     .description("Show or set when and how post-mortems run")
@@ -204,7 +204,7 @@ function registerPostmortem(agents: Command, { store, actions }: CliContext): vo
         const policy = opts.when !== undefined || opts.costThreshold !== undefined;
         const costThresholdUsd = opts.costThreshold === undefined ? undefined : Number(opts.costThreshold.trim() || NaN);
         const s = defaults || crew || policy
-          ? actions.configurePostmortem({ driver: opts.agent, model: opts.model, effort: opts.effort, crew, when: opts.when, costThresholdUsd })
+          ? actions.configurePostmortem(host, { driver: opts.agent, model: opts.model, effort: opts.effort, crew, when: opts.when, costThresholdUsd })
           : actions.postmortemSettings();
         console.log(`  Post-mortems: ${POSTMORTEM_WHEN_LABEL[s.when]}`);
         console.log(`  Run cost threshold for friction: $${s.costThresholdUsd} USD`);

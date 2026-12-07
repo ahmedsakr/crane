@@ -16,11 +16,12 @@ test("removeRepo: disconnects a repo, keeps the factory's own, and ignores an un
   const { store, actions, app, factory } = setup();
   t.after(() => store.close());
 
-  actions.removeRepo("r-missing");
-  actions.removeRepo(factory.id);
+  const host = { kind: "host", name: "test" } as const;
+  actions.removeRepo(host, "r-missing");
+  actions.removeRepo(host, factory.id);
   assert.deepEqual(store.listRepos().map((r) => r.id).sort(), [app.id, factory.id].sort());
 
-  actions.removeRepo(app.id);
+  actions.removeRepo(host, app.id);
   assert.equal(store.getRepo(app.id), null);
   assert.deepEqual(store.listRepos().map((r) => r.id), [factory.id]);
 });

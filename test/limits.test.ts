@@ -14,6 +14,8 @@ import { OperatorActions, toRule } from "@crane/factory/actions";
 import { Factory } from "@crane/factory/runtime";
 import type { BlockedCall, EventType, Repo, Task } from "@crane/contracts";
 
+const HOST = { kind: "host", name: "test" } as const;
+
 const scratch = (p: string) => mkdtempSync(join(tmpdir(), p));
 const newStore = () => new Store(join(scratch("crane-"), "t.db"));
 
@@ -538,7 +540,7 @@ test("blocked: repeats add up per repo, and a decision clears them", () => {
     "a task sees its own rules, counted across the repo",
   );
 
-  actions.allowTool(a.id, "npm ci", t2.id);
+  actions.allowTool(HOST,a.id, "npm ci", t2.id);
   assert.deepEqual(store.repoTools(a.id).allowed, ["Bash(npm ci:*)"]);
   assert.ok(!store.blockedTools().some((x) => x.repoId === a.id && x.rule === "Bash(npm ci:*)"));
   assert.ok(store.blockedTools().some((x) => x.repoId === b.id), "other repos still ask");
@@ -548,7 +550,7 @@ test("blocked: repeats add up per repo, and a decision clears them", () => {
   assert.ok(!store.blockedTools({ repoId: a.id }).length);
   assert.equal(store.overview({ running: false, paused: false, driver: "x", factoryOutdated: false, uiOutdated: false, uiBuild: null, uiCommit: null }).blocked.length, 0);
 
-  actions.disallowTool(a.id, "npm ci");
+  actions.disallowTool(HOST,a.id, "npm ci");
   assert.deepEqual(store.repoTools(a.id).allowed, []);
   store.close();
 });
@@ -557,11 +559,11 @@ test("blocked: Crane's deny list can't be allowed, and neither can every command
   const store = newStore();
   const actions = new OperatorActions(store);
   const a = store.addRepo({ path: "/code/a" });
-  assert.throws(() => actions.allowTool(a.id, "git push"), /never allowed/);
-  assert.throws(() => actions.allowTool(a.id, "Bash(git:*)"), /never allowed/);
-  assert.throws(() => actions.allowTool(a.id, "rm -rf"), /never allowed/);
-  assert.throws(() => actions.allowTool(a.id, "Bash"), /every command/);
-  assert.throws(() => actions.allowTool(a.id, "Bash(*)"), /every command/);
+  assert.throws(() => actions.allowTool(HOST,a.id, "git push"), /never allowed/);
+  assert.throws(() => actions.allowTool(HOST,a.id, "Bash(git:*)"), /never allowed/);
+  assert.throws(() => actions.allowTool(HOST,a.id, "rm -rf"), /never allowed/);
+  assert.throws(() => actions.allowTool(HOST,a.id, "Bash"), /every command/);
+  assert.throws(() => actions.allowTool(HOST,a.id, "Bash(*)"), /every command/);
   assert.equal(toRule("npm ci"), "Bash(npm ci:*)");
   assert.equal(toRule("WebFetch"), "WebFetch");
   assert.deepEqual(store.repoTools(a.id).allowed, []);

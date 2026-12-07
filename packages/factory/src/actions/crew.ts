@@ -1,9 +1,11 @@
 import {
+  ADMIN_ONLY,
   MAINTENANCE_ROLE,
   crewScheduleLabel,
   driverLabel,
   type Agent,
   type CrewSchedule,
+  type EventActor,
   type MaintenanceRole,
   type Repo,
   type RoleRunOptions,
@@ -12,6 +14,7 @@ import {
 import { crewSettingKey, type Store } from "@crane/storage";
 import { checkDriver, checkRole } from "../action-inputs.js";
 import { isAvailable, sharedDrivers } from "../drivers.js";
+import { asAdmin, requireAdmin } from "./access-rules.js";
 import { ensureFactoryRepo, needRepo } from "./repos.js";
 import { preApprove } from "./review.js";
 import { resolveTaskRunner } from "./runners.js";
@@ -19,12 +22,16 @@ import { createTask } from "./tasks.js";
 
 type RoleRunRequest = RoleRunOptions & { preApprove?: boolean; scheduleId?: string };
 
+export type CrewInput = { active?: boolean; defaultDriver?: string | null; role?: string | null };
+
 /**
+ * Admins only, because a member's agent and role decide what runs on the host.
  * Preferences apply to the next assignment; current work finishes normally.
  * A `role` dedicates the member to one kind of maintenance (null makes it a
  * general member again): from then on it takes only the runs started for it.
  */
-export async function configureCrew(store: Store, id: string, input: { active?: boolean; defaultDriver?: string | null; role?: string | null }) {
+export async function configureCrew(store: Store, by: EventActor, id: string, input: CrewInput): Promise<Agent> {
+  requireAdmin(store, by, ADMIN_ONLY.crew);
   if (!store.listAgents().some((a) => a.id === id)) throw new Error(`No crew member ${id}`);
   if (input.active !== undefined && typeof input.active !== "boolean") throw new Error("Active must be a boolean");
   const role = checkRole(input.role);
@@ -33,10 +40,12 @@ export async function configureCrew(store: Store, id: string, input: { active?: 
     const d = sharedDrivers().find((d) => d.name === driver)!;
     if (!(await isAvailable(d))) throw new Error(`${driverLabel(driver)} isn't installed here`);
   }
-  if (input.defaultDriver !== undefined) store.setSetting(crewSettingKey.defaultDriver(id), driver ?? "");
-  if (input.active !== undefined) store.setSetting(crewSettingKey.active(id), String(input.active));
-  if (input.role !== undefined) store.setSetting(crewSettingKey.role(id), role ?? "");
-  return store.listAgents().find((a) => a.id === id)!;
+  return asAdmin(store, by, () => {
+    if (input.defaultDriver !== undefined) store.setSetting(crewSettingKey.defaultDriver(id), driver ?? "");
+    if (input.active !== undefined) store.setSetting(crewSettingKey.active(id), String(input.active));
+    if (input.role !== undefined) store.setSetting(crewSettingKey.role(id), role ?? "");
+    return store.listAgents().find((a) => a.id === id)!;
+  }, ADMIN_ONLY.crew);
 }
 
 /** The member a maintenance run is for, who must exist, have a role and be active. */

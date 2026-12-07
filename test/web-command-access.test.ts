@@ -96,6 +96,13 @@ test("blocked commands: overridable guard and auto-mode refusals keep Allow and 
   assert.doesNotMatch(render(BlockedItem!, { b: tool, onDone: () => {} }), /blocked-reason/, "an allowlist refusal has no reason line");
 });
 
+test("blocked commands: until the viewer is known to be an admin, Allow is off with why, and Keep blocked stays on", () => {
+  const html = render(BlockedItem!, { b: tool, onDone: () => {} });
+  assert.match(html, /<span class="row-meta admin-only-note" role="note">Only admins can change which commands agents may run<\/span>/);
+  assert.match(html, /<button class="btn btn-primary btn-sm" disabled="">Allow<\/button>/);
+  assert.match(html, /<button class="btn btn-quiet btn-sm">Keep blocked<\/button>/);
+});
+
 test("blocked commands: a hard guard refusal reads as decided, with its reason and no actions", () => {
   const html = render(GuardBlockedItem!, { r: { what: "git branch -f main HEAD", reason: HARD.reason, times: 2, lastAt: tool.lastAt } });
   assert.match(html, /git branch -f main HEAD<\/code> stays blocked/);

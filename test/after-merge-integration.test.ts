@@ -64,8 +64,8 @@ async function setup(t: TestContext) {
   const store = new Store(dbPath());
   onFixtureCleanup(t, () => store.close());
   const actions = new OperatorActions(store);
-  const repo = await actions.connectRepo(checkout, "storefront");
-  actions.configureChecks(repo.id, ["true"]);
+  const repo = await actions.connectRepo(HOST, checkout, "storefront");
+  actions.configureChecks(HOST, repo.id, ["true"]);
   const app = createApp(store, { log: () => {} });
   const path = `/api/repos/${repo.id}/after-merge`;
   const add = async (username: string, role: "admin" | "operator") => {

@@ -69,6 +69,31 @@ export interface AuthStatus {
 /** Who did something: a signed-in operator, or someone running crane on the host. */
 export type EventActor = { kind: "operator"; id: string; name: string } | { kind: "host"; name: string };
 
+/**
+ * Settings only admins and the host may change, because each one decides what runs on the host: which checkouts
+ * Crane works in, the commands it runs as checks, the commands agents may run, and the agents themselves. The API
+ * refuses with these words, and the web shows them beside the control it disables.
+ */
+export const ADMIN_ONLY = {
+  repos: "Only admins can connect and disconnect repos",
+  checks: "Only admins can change checks",
+  commands: "Only admins can change which commands agents may run",
+  agents: "Only admins can change agent settings",
+  factory: "Only admins can change factory settings",
+  crew: "Only admins can change crew members",
+} as const;
+
+export type AdminOnlySetting = keyof typeof ADMIN_ONLY;
+
+/**
+ * Whether whoever this session status describes may change admin-only settings: a signed-in admin, or anyone when
+ * sign-in isn't required, because the API then treats them as the host. False until the status is known.
+ */
+export function canAdminister(status: Pick<AuthStatus, "required" | "operator"> | null): boolean {
+  if (!status) return false;
+  return !status.required || status.operator?.role === "admin";
+}
+
 export const MIN_PASSWORD_LENGTH = 12;
 export const USERNAME_PATTERN = /^[a-z0-9][a-z0-9._-]{2,31}$/;
 export const MAX_NAME_LENGTH = 60;

@@ -1,4 +1,5 @@
 import type {
+  Agent,
   AuthStatus,
   EventActor,
   InviteCheck,
@@ -111,16 +112,16 @@ export class OperatorActions {
     return repos.ensureFactoryRepo(this.store);
   }
 
-  connectRepo(path: string, name?: string): Promise<Repo> {
-    return repos.connectRepo(this.store, path, name);
+  connectRepo(by: EventActor, path: string, name?: string): Promise<Repo> {
+    return repos.connectRepo(this.store, by, path, name);
   }
 
-  removeRepo(id: string): void {
-    repos.removeRepo(this.store, id);
+  removeRepo(by: EventActor, id: string): void {
+    repos.removeRepo(this.store, by, id);
   }
 
-  configureChecks(repoId: string, input: unknown): string[] {
-    return repos.configureChecks(this.store, repoId, input);
+  configureChecks(by: EventActor, repoId: string, input: unknown): string[] {
+    return repos.configureChecks(this.store, by, repoId, input);
   }
 
   // Tasks
@@ -200,12 +201,12 @@ export class OperatorActions {
     return drivers.listDrivers(this.store);
   }
 
-  configureDriver(name: string, input: { model?: string | null; effort?: string | null }): Promise<DriverInfo[]> {
-    return drivers.configureDriver(this.store, name, input);
+  configureDriver(by: EventActor, name: string, input: { model?: string | null; effort?: string | null }): Promise<DriverInfo[]> {
+    return drivers.configureDriver(this.store, by, name, input);
   }
 
-  setDefaultDriver(name: string): Promise<DriverInfo[]> {
-    return drivers.setDefaultDriver(this.store, name);
+  setDefaultDriver(by: EventActor, name: string): Promise<DriverInfo[]> {
+    return drivers.setDefaultDriver(this.store, by, name);
   }
 
   // Factory settings
@@ -214,16 +215,16 @@ export class OperatorActions {
     return this.store.postmortemSettings();
   }
 
-  configurePostmortem(input: PostmortemInput): PostmortemSettings {
-    return settings.configurePostmortem(this.store, input);
+  configurePostmortem(by: EventActor, input: PostmortemInput): PostmortemSettings {
+    return settings.configurePostmortem(this.store, by, input);
   }
 
   retentionSettings(): RetentionSettings {
     return this.store.retentionSettings();
   }
 
-  configureRetention(input: RetentionSettings): RetentionSettings {
-    return settings.configureRetention(this.store, input);
+  configureRetention(by: EventActor, input: RetentionSettings): RetentionSettings {
+    return settings.configureRetention(this.store, by, input);
   }
 
   pause() {
@@ -236,8 +237,8 @@ export class OperatorActions {
 
   // Crew
 
-  configureCrew(id: string, input: { active?: boolean; defaultDriver?: string | null; role?: string | null }) {
-    return crew.configureCrew(this.store, id, input);
+  configureCrew(by: EventActor, id: string, input: crew.CrewInput): Promise<Agent> {
+    return crew.configureCrew(this.store, by, id, input);
   }
 
   runRole(id: string, opts: RoleRunOptions & { preApprove?: boolean; scheduleId?: string } = {}): Promise<Task> {
@@ -369,20 +370,20 @@ export class OperatorActions {
 
   // Tool permissions
 
-  allowTool(repoId: string, input: string, taskId?: string): RepoTools {
-    return permissions.allowTool(this.store, repoId, input, taskId);
+  allowTool(by: EventActor, repoId: string, input: string, taskId?: string): RepoTools {
+    return permissions.allowTool(this.store, by, repoId, input, taskId);
   }
 
   keepBlocked(repoId: string, input: string, taskId?: string): RepoTools {
     return permissions.keepBlocked(this.store, repoId, input, taskId);
   }
 
-  disallowTool(repoId: string, input: string): RepoTools {
-    return permissions.disallowTool(this.store, repoId, input);
+  disallowTool(by: EventActor, repoId: string, input: string): RepoTools {
+    return permissions.disallowTool(this.store, by, repoId, input);
   }
 
-  setCommandAccess(repoId: string, input: unknown, taskId?: string): RepoTools {
-    return permissions.setCommandAccess(this.store, repoId, input, taskId);
+  setCommandAccess(by: EventActor, repoId: string, input: unknown, taskId?: string): RepoTools {
+    return permissions.setCommandAccess(this.store, by, repoId, input, taskId);
   }
 
   // Sign-in and own account. `token` is the device's session token.

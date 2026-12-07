@@ -204,7 +204,7 @@ const ALLOWED_MODULES: Record<string, string[]> = {
   "server/security": ["*"],
   // Session cookies, the gate's per-request check, and actor lookup (including admitted loopback requests).
   // Sessions change only through OperatorActions.
-  "server/auth": ["admit", "afterMergeActor", "clearSessionCookie", "sessionToken", "setSessionCookie", "signedInActor"],
+  "server/auth": ["admit", "clearSessionCookie", "requestActor", "sessionToken", "setSessionCookie", "signedInActor"],
   // The in-memory sign-in limiter, which counts failed attempts and never touches the store.
   "server/sign-in-limit": ["TooManyAttempts"],
 };

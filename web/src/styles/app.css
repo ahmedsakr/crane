@@ -903,6 +903,11 @@ a.row:hover .row-title {
   margin: 3px 0 2px;
   overflow-wrap: anywhere;
 }
+/* Why Allow is off for an operator who isn't an admin: wraps on phones instead of cutting off. */
+.blocked-item .admin-only-note {
+  display: block;
+  white-space: normal;
+}
 /* A hard guard refusal is already decided: no actions, quieter title. */
 .blocked-decided .blocked-title {
   font-weight: 500;

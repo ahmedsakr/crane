@@ -10,6 +10,8 @@ import { Store } from "@crane/storage";
 import { OperatorActions } from "@crane/factory/actions";
 import { createWorktree, diffForTask, MAX_NEW_FILES } from "../packages/factory/src/git.js";
 
+const HOST = { kind: "host", name: "test" } as const;
+
 process.env.CRANE_HOME = mkdtempSync(join(tmpdir(), "crane-home-"));
 
 async function setup() {
@@ -23,7 +25,7 @@ async function setup() {
   sh(checkout, "commit", "-q", "-m", "start");
   const store = new Store(join(root, "crane.db"));
   const actions = new OperatorActions(store);
-  const repo = await actions.connectRepo(checkout, "live-diff");
+  const repo = await actions.connectRepo(HOST,checkout, "live-diff");
   const t = actions.createTask({ kind: "maintenance", title: "Work in progress", brief: "", repoId: repo.id, autonomy: "propose" });
   const wt = await createWorktree(repo, t);
   store.updateTask(t.id, { branch: wt.branch, worktree: wt.path });

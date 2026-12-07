@@ -150,8 +150,12 @@ export function signedInActor(c: Context): EventActor {
   return actorOf(auth);
 }
 
-/** Anyone admitted on loopback without sign-in can already approve merges. */
-export function afterMergeActor(c: Context): EventActor {
+/**
+ * Who a request acts as for actions that check roles, such as admin-only settings and after-merge steps. Anyone
+ * admitted on loopback without sign-in, before any operator exists, acts as the host: they can already approve
+ * merges, and the host counts as an admin.
+ */
+export function requestActor(c: Context): EventActor {
   if (c.get("auth") === null) return { kind: "host", name: "dashboard" };
   return signedInActor(c);
 }

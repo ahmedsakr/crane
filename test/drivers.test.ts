@@ -17,6 +17,8 @@ import { AgentRunError, parseReport, type AgentDriver, type ResolveConflictsJob,
 import { completionReviewReason, type CommandEvidence, type RunUsage, type Task } from "@crane/contracts";
 import { resumePrompt, systemPrompt } from "../packages/agent-drivers/src/prompts.js";
 
+const HOST = { kind: "host", name: "test" } as const;
+
 process.env.CRANE_HOME = mkdtempSync(join(tmpdir(), "crane-home-"));
 
 const calls = (log: string) =>
@@ -449,7 +451,7 @@ async function setup() {
   sh(checkout, "commit", "-q", "-m", "start");
   const store = new Store(join(root, "crane.db"));
   const actions = new OperatorActions(store);
-  const repo = await actions.connectRepo(checkout, "drivers");
+  const repo = await actions.connectRepo(HOST,checkout, "drivers");
   store.setRepoChecks(repo.id, ["true"]);
   return { store, actions, repo };
 }
@@ -500,7 +502,7 @@ test("factory: each run uses the model and effort saved for its agent, read fres
   const claude = named("claude-code");
   const codex = named("codex");
   const base = { kind: "maintenance" as const, brief: "", repoId: repo.id, autonomy: "observe" as const };
-  await actions.configureDriver("codex", { model: "gpt-chosen", effort: "xhigh" });
+  await actions.configureDriver(HOST,"codex", { model: "gpt-chosen", effort: "xhigh" });
   startFactory(t, store, [claude, codex], 2);
 
   const first = [actions.createTask({ ...base, title: "Claude" }), actions.createTask({ ...base, title: "Codex", driver: "codex" })];
@@ -509,7 +511,7 @@ test("factory: each run uses the model and effort saved for its agent, read fres
   assert.deepEqual(claude.tuned, [{ model: undefined, effort: undefined }], "one agent's settings don't leak into another's");
 
   // Changed while the factory runs: the next run picks it up without a restart.
-  await actions.configureDriver("claude-code", { model: "opus", effort: "max" });
+  await actions.configureDriver(HOST,"claude-code", { model: "opus", effort: "max" });
   const later = actions.createTask({ ...base, title: "Later" });
   await until(() => finished(store, later.id), "the later task to finish");
   assert.deepEqual(claude.tuned.at(-1), { model: "opus", effort: "max" });
@@ -519,7 +521,7 @@ test("factory: follow-up model and effort override saved settings only for the c
   const { store, actions, repo } = await setup();
   const codex = named("codex");
   const claude = named("claude-code");
-  await actions.configureDriver("codex", { model: "gpt-saved", effort: "medium" });
+  await actions.configureDriver(HOST,"codex", { model: "gpt-saved", effort: "medium" });
   const parent = actions.createTask({ kind: "maintenance", title: "Review", brief: "", repoId: repo.id,
     autonomy: "observe", driver: "claude-code" });
   store.updateTask(parent.id, { status: "needs_review", report: { summary: "Review", changedFiles: [], findings: [
@@ -558,7 +560,7 @@ test("factory: a run that changes code is told the checks Crane runs after it; a
 test("driver settings: validated per agent, cleared with default, and shown in the catalog", async () => {
   const store = new Store(":memory:");
   const actions = new OperatorActions(store);
-  let catalog = await actions.configureDriver("claude-code", { model: " claude-opus-5-5[1m] ", effort: "HIGH" });
+  let catalog = await actions.configureDriver(HOST,"claude-code", { model: " claude-opus-5-5[1m] ", effort: "HIGH" });
   let claude = catalog.find((d) => d.name === "claude-code")!;
   assert.equal(claude.model, "claude-opus-5-5[1m]");
   assert.equal(claude.effort, "high");
@@ -567,19 +569,19 @@ test("driver settings: validated per agent, cleared with default, and shown in t
   assert.equal(catalog.find((d) => d.name === "codex")!.model, null, "settings belong to one agent");
 
   // Leaving a field out keeps it; "default" or null clears it.
-  catalog = await actions.configureDriver("claude-code", { effort: "default" });
+  catalog = await actions.configureDriver(HOST,"claude-code", { effort: "default" });
   claude = catalog.find((d) => d.name === "claude-code")!;
   assert.equal(claude.model, "claude-opus-5-5[1m]");
   assert.equal(claude.effort, null);
-  catalog = await actions.configureDriver("claude-code", { model: null });
+  catalog = await actions.configureDriver(HOST,"claude-code", { model: null });
   assert.equal(catalog.find((d) => d.name === "claude-code")!.model, null);
 
-  await assert.rejects(actions.configureDriver("claude-code", { effort: "minimal" }), /Claude Code takes effort low, medium, high, xhigh, max/);
-  await assert.rejects(actions.configureDriver("codex", { effort: "max" }), /Codex takes effort minimal/);
-  await assert.rejects(actions.configureDriver("codex", { model: "--dangerously-bypass-approvals-and-sandbox" }), /doesn't look like a model name/);
-  await assert.rejects(actions.configureDriver("codex", { model: "gpt 5" }), /doesn't look like a model name/);
-  await assert.rejects(actions.configureDriver("simulated", { model: "x" }), /doesn't call a model/);
-  await assert.rejects(actions.configureDriver("nope", { model: "x" }), /Unknown agent/);
+  await assert.rejects(actions.configureDriver(HOST,"claude-code", { effort: "minimal" }), /Claude Code takes effort low, medium, high, xhigh, max/);
+  await assert.rejects(actions.configureDriver(HOST,"codex", { effort: "max" }), /Codex takes effort minimal/);
+  await assert.rejects(actions.configureDriver(HOST,"codex", { model: "--dangerously-bypass-approvals-and-sandbox" }), /doesn't look like a model name/);
+  await assert.rejects(actions.configureDriver(HOST,"codex", { model: "gpt 5" }), /doesn't look like a model name/);
+  await assert.rejects(actions.configureDriver(HOST,"simulated", { model: "x" }), /doesn't call a model/);
+  await assert.rejects(actions.configureDriver(HOST,"nope", { model: "x" }), /Unknown agent/);
   assert.equal((await actions.drivers()).find((d) => d.name === "codex")!.effort, null, "a refused change saves nothing");
   store.close();
 });
@@ -638,8 +640,8 @@ test("actions: agents are checked, kept on retry and follow-up, and can be chang
   store.updateTask(t.id, { report: { summary: "", findings: [{ title: "F", detail: "", impact: "low", effort: "small" }], changedFiles: [] } });
   assert.equal(actions.followUp(t.id, 0).driver, "codex");
 
-  await assert.rejects(actions.setDefaultDriver("gemini"), /Unknown agent/);
-  const catalog = await actions.setDefaultDriver("simulated");
+  await assert.rejects(actions.setDefaultDriver(HOST,"gemini"), /Unknown agent/);
+  const catalog = await actions.setDefaultDriver(HOST,"simulated");
   assert.equal(catalog.find((d) => d.isDefault)?.name, "simulated");
   assert.deepEqual(
     catalog.map((d) => d.name),
@@ -657,13 +659,13 @@ test("crew: preferences persist, on-call members take no work until activated", 
   const factory = startFactory(t, store, [claude, codex]);
   assert.equal(store.listAgents().length, 8);
   assert.equal(store.listAgents().filter((a) => a.active).length, 1);
-  await actions.configureCrew("a-jib", { active: false });
+  await actions.configureCrew(HOST,"a-jib", { active: false });
   // Use the store to select a test driver without depending on installed CLIs.
   store.setSetting("crew_driver_a-hoist", "codex");
   const task = actions.createTask({ kind: "maintenance", title: "On call", brief: "", repoId: repo.id, autonomy: "observe" });
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(store.getTask(task.id)!.status, "queued");
-  await actions.configureCrew("a-hoist", { active: true });
+  await actions.configureCrew(HOST,"a-hoist", { active: true });
   await until(() => finished(store, task.id), "activated member to take work");
   assert.equal(store.getTask(task.id)!.agentId, "a-hoist");
   assert.deepEqual(codex.ran.map((r) => r.task), [task.id]);
@@ -689,12 +691,12 @@ test("crew actions validate preferences and allow following the factory default"
   const store = new Store(":memory:");
   const actions = new OperatorActions(store);
   store.upsertAgent({ id: "a-jib", name: "Jib", driver: "simulated" });
-  await assert.rejects(actions.configureCrew("missing", { active: true }), /No crew member/);
-  await assert.rejects(actions.configureCrew("a-jib", { defaultDriver: "unknown" }), /Unknown agent/);
-  await actions.configureCrew("a-jib", { active: false, defaultDriver: "simulated" });
+  await assert.rejects(actions.configureCrew(HOST,"missing", { active: true }), /No crew member/);
+  await assert.rejects(actions.configureCrew(HOST,"a-jib", { defaultDriver: "unknown" }), /Unknown agent/);
+  await actions.configureCrew(HOST,"a-jib", { active: false, defaultDriver: "simulated" });
   assert.equal(store.listAgents()[0]!.active, false);
   assert.equal(store.listAgents()[0]!.defaultDriver, "simulated");
-  await actions.configureCrew("a-jib", { defaultDriver: null });
+  await actions.configureCrew(HOST,"a-jib", { defaultDriver: null });
   assert.equal(store.listAgents()[0]!.defaultDriver, null);
   assert.equal(store.listAgents()[0]!.active, false);
   store.close();
@@ -713,14 +715,14 @@ test("crew: putting a working member on-call lets it finish without taking anoth
   startFactory(t, store, driver);
   const first = actions.createTask({ kind: "maintenance", title: "First", brief: "", repoId: repo.id, autonomy: "observe" });
   await until(() => store.listRuns(first.id).length > 0, "first task to start");
-  await actions.configureCrew("a-jib", { active: false });
+  await actions.configureCrew(HOST,"a-jib", { active: false });
   assert.equal(store.getTask(first.id)!.status, "running");
   const second = actions.createTask({ kind: "maintenance", title: "Second", brief: "", repoId: repo.id, autonomy: "observe" });
   finish();
   await until(() => finished(store, first.id), "current task to finish");
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(store.getTask(second.id)!.status, "queued");
-  await actions.configureCrew("a-boom", { active: true });
+  await actions.configureCrew(HOST,"a-boom", { active: true });
   await until(() => finished(store, second.id), "another member to take the queued task");
   assert.equal(store.getTask(second.id)!.agentId, "a-boom");
 });

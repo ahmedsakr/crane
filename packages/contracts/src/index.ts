@@ -172,8 +172,11 @@ export type {
   InviteCheck,
   AuthStatus,
   EventActor,
+  AdminOnlySetting,
 } from "./access.js";
 export {
+  ADMIN_ONLY,
+  canAdminister,
   MIN_PASSWORD_LENGTH,
   USERNAME_PATTERN,
   MAX_NAME_LENGTH,

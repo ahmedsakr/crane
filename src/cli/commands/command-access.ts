@@ -12,7 +12,7 @@ const NEXT: Record<CommandAccess, string> = {
 };
 
 /** `crane commands [listed|most|auto] -r <repo>`: show or choose which commands Claude Code agents may run in a repo. */
-export function registerCommandAccess(program: Command, { store, actions }: CliContext): void {
+export function registerCommandAccess(program: Command, { store, actions, host }: CliContext): void {
   program
     .command("commands")
     .description("Show or choose which commands Claude Code agents may run in a repo")
@@ -24,7 +24,7 @@ export function registerCommandAccess(program: Command, { store, actions }: CliC
       let commands = store.repoTools(r.id).commands;
       if (access !== undefined) {
         try {
-          commands = actions.setCommandAccess(r.id, access, opts.task).commands;
+          commands = actions.setCommandAccess(host, r.id, access, opts.task).commands;
         } catch (err) {
           ui.fail(errorMessage(err));
         }

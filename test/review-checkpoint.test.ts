@@ -14,6 +14,8 @@ import { changedInputs, type ReviewInputs } from "../packages/factory/src/review
 import { dependencyFingerprint } from "../packages/worktree-deps/src/deps.js";
 import { sh } from "./support/git.js";
 
+const HOST = { kind: "host", name: "test" } as const;
+
 process.env.CRANE_HOME = mkdtempSync(join(tmpdir(), "crane-home-"));
 
 class CountingDriver extends SimulatedDriver {
@@ -42,7 +44,7 @@ async function interruptedDuringChecks(opts: { preApprove?: boolean } = {}) {
   sh(checkout, "commit", "-q", "-m", "start");
   const store = new Store(join(root, "crane.db"));
   const actions = new OperatorActions(store);
-  const repo = await actions.connectRepo(checkout, "checkpoint");
+  const repo = await actions.connectRepo(HOST,checkout, "checkpoint");
   const log = join(root, "checks.log");
   const go = join(root, "go");
   const first = `echo first >> '${log}'`;

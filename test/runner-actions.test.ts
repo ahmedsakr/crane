@@ -152,7 +152,7 @@ test("runner actions: post-mortems, retries, follow-ups and scheduled runs retai
   const next = actions.addRunner(owner, { name: "Spare" }).runner;
   const task = withActor(owner, () => actions.createTask({ ...input, runnerId: runner.id }));
   actions.setDefaultRunner(owner, next.id);
-  actions.configurePostmortem({ when: "always" });
+  actions.configurePostmortem(HOST, { when: "always" });
   store.updateTask(task.id, { status: "merging", report: { summary: "Ready", changedFiles: [], findings: [
     { title: "Follow up", detail: "Inspect results", impact: "low", effort: "small" },
   ] } });

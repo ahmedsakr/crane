@@ -15,6 +15,8 @@ import type { RunContext, RunResult } from "@crane/agent-protocol";
 import type { CommandEvidence, Task } from "@crane/contracts";
 import { CommandTracker } from "../packages/agent-drivers/src/command-evidence.js";
 
+const HOST = { kind: "host", name: "test" } as const;
+
 process.env.CRANE_HOME = mkdtempSync(join(tmpdir(), "crane-home-"));
 
 async function setup() {
@@ -26,7 +28,7 @@ async function setup() {
   sh(checkout, "commit", "-q", "-m", "start");
   const store = new Store(join(root, "crane.db"));
   const actions = new OperatorActions(store);
-  const repo = await actions.connectRepo(checkout, "restart");
+  const repo = await actions.connectRepo(HOST,checkout, "restart");
   store.setRepoChecks(repo.id, ["true"]);
   return { store, actions, repo };
 }

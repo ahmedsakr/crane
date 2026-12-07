@@ -3,6 +3,8 @@ import { useEffect, useId, useState } from "react";
 import type { RetentionSettings } from "@crane/contracts";
 import { api } from "../lib/api";
 import { useToast } from "../lib/toast";
+import { useAuth } from "../lib/use-auth";
+import { AdminOnlyNote } from "./AdminOnly";
 import { Chevron } from "./Chevron";
 import { Section } from "./Section";
 import { Sheet, SheetBody, SheetFoot, SheetHead } from "./Sheet";
@@ -15,20 +17,24 @@ function RetentionSummary({ saved, error, onRetry, onEdit }: {
   saved: RetentionSettings | null;
   error: string | null;
   onRetry: () => void;
-  onEdit: (saved: RetentionSettings) => void;
+  /** Null for operators who can't change it: the summary reads as text. */
+  onEdit: ((saved: RetentionSettings) => void) | null;
 }) {
   if (error) return <span role="alert">{error} <button className="tuning-change" onClick={onRetry}>Retry</button></span>;
   if (!saved) return <span className="muted">Loading retention…</span>;
   const days = saved.finishedTaskDays;
+  const label = days === null ? "Keep all history" : `Trim routine history after ${days} days`;
   return (
     <>
       <span className="crew-who">
-        <button type="button" className="crew-open agent-name" aria-haspopup="dialog" aria-label="Change storage retention" onClick={() => onEdit(saved)}>
-          {days === null ? "Keep all history" : `Trim routine history after ${days} days`}
-        </button>
+        {onEdit ? (
+          <button type="button" className="crew-open agent-name" aria-haspopup="dialog" aria-label="Change storage retention" onClick={() => onEdit(saved)}>
+            {label}
+          </button>
+        ) : <span className="agent-name">{label}</span>}
         <span className="row-meta">{days === null ? "Automatic cleanup is disabled" : "Finished tasks only · tasks and runs stay"}</span>
       </span>
-      <span className="crew-actions"><Chevron /></span>
+      {onEdit && <span className="crew-actions"><Chevron /></span>}
     </>
   );
 }
@@ -72,6 +78,7 @@ function RetentionSheet({ form, saving, error, enabling, onChange, onSave, onClo
 
 export function StorageRetention() {
   const toast = useToast();
+  const { admin } = useAuth();
   const [saved, setSaved] = useState<RetentionSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -100,10 +107,12 @@ export function StorageRetention() {
   };
   return (
     <Section id="storage-retention" className="crew-section" title="Storage retention"
-      aside={<span className="muted crew-section-note">Choose how long to keep routine task history</span>}>
+      aside={admin
+        ? <span className="muted crew-section-note">Choose how long to keep routine task history</span>
+        : <AdminOnlyNote setting="factory" className="muted crew-section-note" />}>
       <div className="rows card crew-list">
         <div className="crew-row crew-row-plain">
-          <RetentionSummary saved={saved} error={error} onRetry={load} onEdit={edit} />
+          <RetentionSummary saved={saved} error={error} onRetry={load} onEdit={admin ? edit : null} />
         </div>
       </div>
       {editing && (

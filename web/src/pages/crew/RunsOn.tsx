@@ -4,6 +4,8 @@ import { useApp } from "../../lib/app-context";
 import { api, settingsLabel, type DriverInfo } from "../../lib/api";
 import { isSignedOut } from "../../lib/auth";
 import { useToast } from "../../lib/toast";
+import { useAuth } from "../../lib/use-auth";
+import { AdminOnlyNote } from "../../components/AdminOnly";
 import { Chevron } from "../../components/Chevron";
 import { Section } from "../../components/Section";
 import { TuningSheet } from "./TuningSheet";
@@ -16,20 +18,20 @@ function DriverName({ d, tunable, onEdit }: { d: DriverInfo; tunable: boolean; o
   return <span className="agent-name" style={d.available ? undefined : { color: "var(--graphite)" }}>{d.label}</span>;
 }
 
-function DriverRow({ d, busy, onChoose, onEdit }: { d: DriverInfo; busy: boolean; onChoose: () => void; onEdit: () => void }) {
+function DriverRow({ d, busy, admin, onChoose, onEdit }: { d: DriverInfo; busy: boolean; admin: boolean; onChoose: () => void; onEdit: () => void }) {
   const tunable = d.available && d.efforts.length > 0;
   return (
     <li>
       <div className="crew-row crew-row-plain">
         <span className="crew-who">
-          <DriverName d={d} tunable={tunable} onEdit={onEdit} />
+          <DriverName d={d} tunable={tunable && admin} onEdit={onEdit} />
           <span className="row-meta">{tunable ? settingsLabel(d) ?? "Default model and effort" : d.hint}</span>
         </span>
         <span className="crew-actions">
-          {d.isDefault ? <span className="chip chip-crane">default</span> : d.available && (
+          {d.isDefault ? <span className="chip chip-crane">default</span> : admin && d.available && (
             <button className="btn btn-quiet btn-sm" disabled={busy} onClick={onChoose}>Make default</button>
           )}
-          {tunable && <Chevron />}
+          {tunable && admin && <Chevron />}
         </span>
       </div>
     </li>
@@ -40,6 +42,7 @@ function DriverRow({ d, busy, onChoose, onEdit }: { d: DriverInfo; busy: boolean
 export function RunsOn({ drivers, onChange }: { drivers: DriverInfo[]; onChange: (d: DriverInfo[]) => void }) {
   const toast = useToast();
   const { refresh } = useApp();
+  const { admin } = useAuth();
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const choose = async (d: DriverInfo) => {
@@ -58,10 +61,12 @@ export function RunsOn({ drivers, onChange }: { drivers: DriverInfo[]; onChange:
 
   return (
     <Section id="crew-runs-on" className="crew-section" title="Runs on"
-      aside={<span className="muted crew-section-note">Crew members use the default unless you choose an agent for them</span>}>
+      aside={admin
+        ? <span className="muted crew-section-note">Crew members use the default unless you choose an agent for them</span>
+        : <AdminOnlyNote setting="agents" className="muted crew-section-note" />}>
       <ul className="rows card crew-list">
         {drivers.map((d) => (
-          <DriverRow key={d.name} d={d} busy={!!busy} onChoose={() => void choose(d)} onEdit={() => setEditing(d.name)} />
+          <DriverRow key={d.name} d={d} busy={!!busy} admin={admin} onChoose={() => void choose(d)} onEdit={() => setEditing(d.name)} />
         ))}
       </ul>
       {open && <TuningSheet driver={open} onChange={onChange} onClose={() => setEditing(null)} />}
