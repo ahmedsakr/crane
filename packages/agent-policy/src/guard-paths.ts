@@ -1,4 +1,5 @@
 import type { GuardCategory, GuardCommand, GuardContext } from "./guard-types.js";
+import type { ShellToken } from "./guard-messages.js";
 
 export function normalizePath(path: string): string {
   const parts: string[] = [];
@@ -103,18 +104,19 @@ function redirection(word: string): string {
   return word.replace(/^\d+/, "");
 }
 
-function withoutRedirects(words: string[]): string[] {
+function withoutRedirects(tokens: ShellToken[]): string[] {
   const args: string[] = [];
-  for (let i = 1; i < words.length; i++) {
-    if (REDIRECTIONS.has(redirection(words[i]!))) i++;
-    else args.push(words[i]!);
+  for (let i = 1; i < tokens.length; i++) {
+    const token = tokens[i]!;
+    if (token.operator && REDIRECTIONS.has(redirection(token.value))) i++;
+    else args.push(token.value);
   }
   return args;
 }
 
-export function writeTargets(words: string[]): string[] {
-  const program = words[0]?.split("/").pop() ?? "";
-  const args = withoutRedirects(words);
+export function writeTargets(tokens: ShellToken[]): string[] {
+  const program = tokens[0]?.value.split("/").pop() ?? "";
+  const args = withoutRedirects(tokens);
   if (["cp", "install", "ln"].includes(program)) return destination(args, program);
   if (program === "mv") return [...operands(args, program), ...destination(args, program)];
   if (program === "sed") return sedTargets(args);
@@ -124,12 +126,15 @@ export function writeTargets(words: string[]): string[] {
   return paths;
 }
 
-export function redirectTargets(words: string[]): string[] {
+export function redirectTargets(tokens: ShellToken[], filter?: (token: ShellToken) => boolean): string[] {
   const out: string[] = [];
-  for (let i = 0; i < words.length; i++) {
-    const word = redirection(words[i]!);
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]!;
+    if (!token.operator) continue;
+    const word = redirection(token.value);
     if (![">", ">>", "&>", ">&", "<>", ">|"].includes(word)) continue;
-    const target = words[i + 1] ?? "$UNKNOWN";
+    if (filter && !filter(token)) continue;
+    const target = tokens[i + 1]?.value ?? "$UNKNOWN";
     if (word === ">&" && /^(?:\d+|-)$/.test(target)) continue;
     out.push(target);
   }

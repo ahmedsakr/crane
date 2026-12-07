@@ -1,9 +1,10 @@
-import { resolvePath } from "./guard-paths.js";
+import { redirectTargets, resolvePath } from "./guard-paths.js";
 import { maskCommitMessages, type ShellToken } from "./guard-messages.js";
 import type { GuardCommand, GuardContext } from "./guard-types.js";
 
 const SEPARATORS = new Set([";", "\n", "|", "||", "&", "&&", "(", ")", "`"]);
 const OPERATORS = new Set(["&&", "||", ">>", ">&", "&>", "<>", ">|", "<<", "<&"]);
+const SHELL_PROGRAMS = new Set(["sh", "bash", "dash", "zsh", "ksh", "ash", "fish", "csh", "tcsh", "eval", "trap"]);
 // Keep every detected executable here; scanning other words needs no suffix allocation.
 const PROGRAMS = new Set([
   "git", "crane", "npm", "npx", "node", "tsx", "curl", "wget", "http", "https",
@@ -122,48 +123,64 @@ function afterSeparator(token: string, cwd: string | null, pipe: Pipeline): stri
   return token === "||" || token === "&" ? null : next;
 }
 
-function scanTokens(input: string[], ctx: GuardContext): GuardCommand[] {
-  const out: GuardCommand[] = [];
+export interface TokenizedCommand extends GuardCommand {
+  tokens: ShellToken[];
+}
+
+export interface ScannedCommand extends TokenizedCommand {
+  redirects: string[];
+}
+
+function scanTokens(input: ShellToken[], ctx: GuardContext, redirectFilter?: (token: ShellToken) => boolean): ScannedCommand[] {
+  const out: ScannedCommand[] = [];
   const stack: (string | null)[] = [];
   let cwd: string | null = ctx.worktree;
   const pipe: Pipeline = { start: cwd, moved: false, piped: false };
-  let words: string[] = [];
-  for (const token of [...input, ";"]) {
-    if (!SEPARATORS.has(token)) {
-      words.push(token);
+  let command: ShellToken[] = [];
+  for (const token of [...input, { value: ";", operator: true, start: 0, end: 0 }]) {
+    if (!token.operator || !SEPARATORS.has(token.value)) {
+      command.push(token);
       continue;
     }
-    if (words.length) {
-      out.push({ words, text: words.join(" "), cwd });
+    if (command.length) {
+      const words = command.map((word) => word.value);
+      out.push({ words, text: words.join(" "), cwd, tokens: command, redirects: redirectTargets(command, redirectFilter) });
       const next = nextDirectory(words, cwd, ctx);
       if (next !== cwd) pipe.moved = true;
       cwd = next;
-      words = [];
+      command = [];
     }
-    if (token === "(") stack.push(cwd);
-    if (token === ")") cwd = stack.length ? stack.pop()! : null;
-    cwd = afterSeparator(token, cwd, pipe);
-    if (token !== "|") pipe.start = cwd;
+    if (token.value === "(") stack.push(cwd);
+    if (token.value === ")") cwd = stack.length ? stack.pop()! : null;
+    cwd = afterSeparator(token.value, cwd, pipe);
+    if (token.value !== "|") pipe.start = cwd;
   }
   return out;
 }
 
-export function scanCommands(raw: string, ctx: GuardContext): GuardCommand[] {
-  const literal = tokens(raw, true).map((token) => token.value);
-  const loose = tokens(raw, false).map((token) => token.value);
+export function scanCommands(raw: string, ctx: GuardContext): ScannedCommand[] {
+  const literal = tokens(raw, true);
+  const loose = tokens(raw, false);
   const parts = scanTokens(literal, ctx);
-  if (literal.length === loose.length && literal.every((word, index) => word === loose[index])) return parts;
-  return [...parts, ...scanTokens(loose, ctx)];
+  if (literal.length === loose.length && literal.every((token, index) =>
+    token.value === loose[index]!.value && token.operator === loose[index]!.operator)) return parts;
+  // Quoted shell code can contain executable redirects. Keep the conservative
+  // scan for shell interpreters and substitutions, and scan programs in both views.
+  const shellText = parts.flatMap(({ tokens }) => {
+    const interpreter = tokens.some((token) => !token.operator && SHELL_PROGRAMS.has(executable(token.value)));
+    return tokens.filter((token) => !token.operator && (interpreter || token.value.includes("$(") || token.value.includes("`")));
+  });
+  return [...parts, ...scanTokens(loose, ctx, (token) => shellText.some(({ start, end }) => start <= token.start && token.start < end))];
 }
 
 /** Scan at every word, including strings, heredocs, substitutions and wrapper arguments. */
-export function candidates(part: GuardCommand): GuardCommand[] {
-  const out: GuardCommand[] = [];
+export function candidates(part: TokenizedCommand): TokenizedCommand[] {
+  const out: TokenizedCommand[] = [];
   for (let i = 0; i < part.words.length; i++) {
     const program = executable(part.words[i]!);
     if (!PROGRAMS.has(program) && !program.startsWith("mkfs")) continue;
     const words = part.words.slice(i);
-    out.push({ words, text: words.join(" "), cwd: part.cwd });
+    out.push({ words, text: words.join(" "), cwd: part.cwd, tokens: part.tokens.slice(i) });
   }
   return out;
 }

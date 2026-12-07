@@ -35,6 +35,37 @@ test("guard: literal /dev/null redirects are permitted in every profile and acce
   }
 });
 
+test("guard: quoted and escaped redirect symbols are ordinary arguments", () => {
+  const commands = [
+    "grep -v '^>' README.md",
+    'node --eval "x=>y"',
+    "printf '%s' '>' /etc/file",
+    "printf '%s' \\> /etc/file",
+    "grep -v '^>' README.md > 'local output'",
+    'printf "%s" "$(printf x)" | grep -v \'^>\'',
+  ];
+  for (const access of modes) {
+    for (const command of commands) {
+      assert.equal(classify(command, { access }).decision, access === "most" ? "allow" : "pass", command);
+    }
+  }
+});
+
+test("guard: real write destinations are checked alongside quoted arguments", () => {
+  const commands = [
+    "grep -v '^>' README.md > '/etc/outside file'",
+    'node --eval "x=>y" 2>>../outside',
+    "touch '>' /etc/file",
+    "sh -c 'printf x > /etc/file'",
+    'printf "%s" "$(printf x > /etc/file)"',
+  ];
+  for (const access of modes) {
+    for (const command of commands) {
+      assert.equal(classify(command, { access }).category, "outside-worktree", command);
+    }
+  }
+});
+
 const hard: Partial<Record<GuardCategory, string[]>> = {
   "deny-list": ["git push origin task", "git merge feature", "git checkout main", "rm -rf dist", "npm ci && git push", "echo 'rm -rf /tmp/x'"],
   "shared-git": [

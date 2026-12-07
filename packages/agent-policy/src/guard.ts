@@ -1,13 +1,13 @@
 import { ALWAYS_DENIED } from "./denied.js";
 import { isAllowed, ruleForCommand, splitCommand } from "./permissions.js";
-import { candidates, executable, scanCommands, shellInspectionText } from "./guard-shell.js";
-import { credentialPath, redirectTargets, resolvePath, within, writeCategory, writeTargets } from "./guard-paths.js";
+import { candidates, executable, scanCommands, shellInspectionText, type ScannedCommand, type TokenizedCommand } from "./guard-shell.js";
+import { credentialPath, resolvePath, within, writeCategory, writeTargets } from "./guard-paths.js";
 import { sharedGit } from "./guard-git.js";
 import { readOnlyInspection } from "./guard-inspect.js";
 import { operatorCli, operatorHttp } from "./guard-operator.js";
 import { concealedCode, GUARD_REASONS, machineCategory, outwardCategory, sendsEnvironment } from "./guard-rules.js";
 import { checkRewrite, type CheckRoute } from "./guard-checks.js";
-import type { GuardCategory, GuardCommand, GuardContext, GuardVerdict } from "./guard-types.js";
+import type { GuardCategory, GuardContext, GuardVerdict } from "./guard-types.js";
 
 export type { GuardCategory, GuardContext, GuardVerdict } from "./guard-types.js";
 export type { CheckRoute } from "./guard-checks.js";
@@ -16,25 +16,25 @@ function denied(category: GuardCategory, rules: string[] = [], overridable = fal
   return { decision: "deny", category, reason: GUARD_REASONS[category], rules, overridable };
 }
 
-function hardCommand(part: GuardCommand, ctx: GuardContext): GuardCategory | null {
+function hardCommand(part: TokenizedCommand, ctx: GuardContext): GuardCategory | null {
   const command = [executable(part.words[0] ?? ""), ...part.words.slice(1)].join(" ");
   if (isAllowed(ALWAYS_DENIED, "Bash", { command })) return "deny-list";
   if (executable(part.words[0] ?? "") === "git" && sharedGit(part, ctx)) return "shared-git";
   if (operatorCli(part.words) || operatorHttp(part.words)) return "operator-actions";
   const machine = machineCategory(part.words);
   if (machine) return machine;
-  for (const target of writeTargets(part.words)) {
+  for (const target of writeTargets(part.tokens)) {
     const category = writeCategory(target, part.cwd, ctx);
     if (category) return category;
   }
   return null;
 }
 
-function hardBash(raw: string, parts: GuardCommand[], ctx: GuardContext): GuardCategory | null {
+function hardBash(raw: string, parts: ScannedCommand[], ctx: GuardContext): GuardCategory | null {
   if (splitCommand(raw).some((command) => isAllowed(ALWAYS_DENIED, "Bash", { command }))) return "deny-list";
   if (raw.includes("crane.db")) return "operator-actions";
   for (const part of parts) {
-    for (const target of redirectTargets(part.words)) {
+    for (const target of part.redirects) {
       if (target === "/dev/null") continue;
       const category = writeCategory(target, part.cwd, ctx);
       if (category) return category;
@@ -49,7 +49,7 @@ function hardBash(raw: string, parts: GuardCommand[], ctx: GuardContext): GuardC
   return null;
 }
 
-function outwardBash(raw: string, parts: GuardCommand[], ctx: GuardContext): GuardVerdict | null {
+function outwardBash(raw: string, parts: TokenizedCommand[], ctx: GuardContext): GuardVerdict | null {
   const rules: string[] = [];
   let blocked: GuardCategory | null = null;
   // Keep allowed parent commands intact, including quoted shell arguments.
