@@ -3,6 +3,8 @@ import { useEffect, useId, useState } from "react";
 import { useApp } from "../../lib/app-context";
 import { api, driverLabel, settingsLabel, type Agent, type DriverInfo, type PostmortemSettings } from "../../lib/api";
 import { useToast } from "../../lib/toast";
+import { useAuth } from "../../lib/use-auth";
+import { AdminOnlyNote } from "../../components/AdminOnly";
 import { Chevron } from "../../components/Chevron";
 import { Section } from "../../components/Section";
 import { Sheet, SheetBody, SheetFoot, SheetHead } from "../../components/Sheet";
@@ -36,20 +38,24 @@ function PostmortemSummary({ agents, saved, error, onRetry, onEdit }: {
   saved: PostmortemSettings | null;
   error: string | null;
   onRetry: () => void;
-  onEdit: () => void;
+  /** Null for operators who can't change them: the summary reads as text. */
+  onEdit: (() => void) | null;
 }) {
   if (error) return <span role="alert">{error} <button className="tuning-change" onClick={onRetry}>Retry</button></span>;
   if (!saved) return <span className="muted">Loading defaults…</span>;
   const named = agents.filter((a) => saved.crew.includes(a.id)).map((a) => `${a.name}${a.active ? "" : " (on-call)"}`);
+  const when = POSTMORTEM_WHEN_LABEL[saved.when];
   return (
     <>
       <span className="crew-who">
-        <button type="button" className="crew-open agent-name" aria-haspopup="dialog" aria-label="Change post-mortem settings" onClick={onEdit}>
-          {POSTMORTEM_WHEN_LABEL[saved.when]}
-        </button>
+        {onEdit ? (
+          <button type="button" className="crew-open agent-name" aria-haspopup="dialog" aria-label="Change post-mortem settings" onClick={onEdit}>
+            {when}
+          </button>
+        ) : <span className="agent-name">{when}</span>}
         {saved.when !== "off" && <span className="row-meta">Run by {named.length ? named.join(", ") : "any active member"} · {saved.driver ? driverLabel(saved.driver) : "Merged task's agent"} · {settingsLabel(saved) ?? "Agent settings"}</span>}
       </span>
-      <span className="crew-actions"><Chevron /></span>
+      {onEdit && <span className="crew-actions"><Chevron /></span>}
     </>
   );
 }
@@ -149,6 +155,7 @@ export function PostmortemDefaults({ drivers }: { drivers: DriverInfo[] }) {
   const { overview, refresh } = useApp();
   const agents = overview?.agents ?? [];
   const toast = useToast();
+  const { admin } = useAuth();
   const [saved, setSaved] = useState<PostmortemSettings | null>(null);
   const [draft, setDraft] = useState<PostmortemSettings | null>(null);
   const [saving, setSaving] = useState(false);
@@ -175,11 +182,13 @@ export function PostmortemDefaults({ drivers }: { drivers: DriverInfo[] }) {
   };
   return (
     <Section id="crew-postmortems" className="crew-section" title="Post-mortems"
-      aside={<span className="muted crew-section-note">Read-only reviews of merged tasks</span>}>
+      aside={admin
+        ? <span className="muted crew-section-note">Read-only reviews of merged tasks</span>
+        : <AdminOnlyNote setting="factory" className="muted crew-section-note" />}>
       <div className="rows card crew-list">
         <div className="crew-row crew-row-plain">
           <PostmortemSummary agents={agents} saved={saved} error={error} onRetry={load}
-            onEdit={() => { setSaveError(null); setDraft(saved); }} />
+            onEdit={admin ? () => { setSaveError(null); setDraft(saved); } : null} />
         </div>
       </div>
       {draft && (

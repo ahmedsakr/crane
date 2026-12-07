@@ -2,6 +2,7 @@ import type { CrewSchedule } from "@crane/contracts";
 import { Link } from "react-router-dom";
 import { isOnCall, memberStatus, type CrewInput, type Member } from "../../lib/crew";
 import { ago } from "../../lib/format";
+import { useAuth } from "../../lib/use-auth";
 import { nextSchedule, whenLabel } from "../../lib/schedule";
 import { Chevron } from "../../components/Chevron";
 import { Avatar } from "../../components/MemberSheet";
@@ -34,6 +35,7 @@ export function MemberRow({ m, schedules, compact, saving, configure, onOpen, on
   onRun: () => void;
 }) {
   const { a, role } = m;
+  const { admin } = useAuth();
   return (
     <li>
       <div className={`crew-row${compact ? " crew-row-compact" : ""}`}>
@@ -54,7 +56,7 @@ export function MemberRow({ m, schedules, compact, saving, configure, onOpen, on
               {role.action}
             </button>
           )}
-          {isOnCall(a) && (
+          {admin && isOnCall(a) && (
             <button className="btn btn-quiet btn-sm" disabled={saving} onClick={() => configure({ active: true })}>
               Activate
             </button>

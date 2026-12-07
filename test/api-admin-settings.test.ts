@@ -1,7 +1,7 @@
 import "../src/application.js";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { ADMIN_ONLY } from "@crane/contracts";
+import { ADMIN_ONLY, canAdminister } from "@crane/contracts";
 import { OperatorActions } from "@crane/factory/actions";
 import { createApp } from "@crane/http-server";
 import { Store } from "@crane/storage";
@@ -137,6 +137,15 @@ test("admin settings API: operators keep reading, pausing, and keeping commands 
   await expectStatus(request("PUT", `/api/repos/${shop.id}/checks`, ["npm test"], kim.cookie), 200, "as an admin");
   await expectStatus(request("POST", `/api/operators/${kim.id}/role`, { role: "operator" }, sam.cookie), 200, "demote");
   await expectStatus(request("PUT", `/api/repos/${shop.id}/checks`, [], kim.cookie), 403, "after the demotion");
+});
+
+test("canAdminister: admins, and anyone when sign-in isn't required; not operators, and not before the status is known", () => {
+  const profile = (role: "admin" | "operator") => ({ id: "op-1", username: "kim", name: "Kim", role, createdAt: "", lastSeenAt: null });
+  assert.equal(canAdminister(null), false);
+  assert.equal(canAdminister({ required: false, operator: null }), true);
+  assert.equal(canAdminister({ required: true, operator: null }), false);
+  assert.equal(canAdminister({ required: true, operator: profile("operator") }), false);
+  assert.equal(canAdminister({ required: true, operator: profile("admin") }), true);
 });
 
 test("admin settings actions: the host counts as an admin, and an unknown operator is refused", async (t) => {

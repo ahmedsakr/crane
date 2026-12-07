@@ -5,6 +5,8 @@ import { crewChangeText, crewRoster, type CrewInput, type CrewRoster, type Membe
 import { plural } from "../lib/format";
 import { useDrivers, usePoll, useTick } from "../lib/hooks";
 import { useAction } from "../lib/action";
+import { useAuth } from "../lib/use-auth";
+import { AdminOnlyNote } from "../components/AdminOnly";
 import { Empty } from "../components/Empty";
 import { Section } from "../components/Section";
 import { MemberSheet } from "../components/MemberSheet";
@@ -27,14 +29,18 @@ function CrewSummary({ roster, driver }: { roster: CrewRoster; driver: string })
 
 /** Queued work nobody is free to take: offer the one tap that fixes it. */
 function ShortHandedNotice({ queued, spare, saving, onActivate }: { queued: number; spare: Member; saving: boolean; onActivate: () => void }) {
+  const { admin } = useAuth();
   return (
     <div className="notice" role="status">
       <span>
         <strong>{plural(queued, "task")} waiting</strong> and no one is free to take {queued === 1 ? "it" : "them"}.
+        {!admin && <> <AdminOnlyNote setting="crew" className="" />.</>}
       </span>
-      <button className="btn btn-primary btn-sm notice-action" disabled={saving} onClick={onActivate}>
-        Activate {spare.a.name}
-      </button>
+      {admin && (
+        <button className="btn btn-primary btn-sm notice-action" disabled={saving} onClick={onActivate}>
+          Activate {spare.a.name}
+        </button>
+      )}
     </div>
   );
 }

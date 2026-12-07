@@ -12,7 +12,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 test("contracts preserve the complete public type and runtime export names", async () => {
   // Keep the full public surface explicit, including additions since the domain split.
-  const types = `AcceptanceResult Agent AgentRun AgentState Analytics AuthStatus Autonomy BlockedCall BlockedTool CommandAccess CommandEvidence
+  const types = `AcceptanceResult AdminOnlySetting Agent AgentRun AgentState Analytics AuthStatus Autonomy BlockedCall BlockedTool CommandAccess CommandEvidence
 AfterMergeChange AfterMergeConfig AfterMergeEditor AfterMergePlan AfterMergeProposal AfterMergeRun AfterMergeStep AfterMergeStepResult AfterMergeView
 CrewSchedule CrewScheduleInput DiffFile DiffHunk DiffLine DriverInfo DriverName DriverSettings EventActor EventType
 Finding FollowUpSource FollowUpState Goal GoalDetail GoalListItem GoalPlan GoalProgress GoalSummary GoalTask GoalTaskPhase
@@ -23,7 +23,7 @@ RunOutcome RunUsage Screenshot SendBack SendBackCheck SpendSlice SplitRow Task T
 TaskKind TaskRunOptions TaskStatus TaskSummary ValidationRun VisualReview
 RunnerAgentJob RunnerEventBatch RunnerEventType RunnerFailedCheck RunnerHeartbeat RunnerHeartbeatReply RunnerJob
 RunnerJobKind RunnerJobState RunnerResult RunnerSiblingTask RunnerSummary`.split(/\s+/).sort();
-  const values = `ACTIVE_STATUSES ALL_STATUSES AUTONOMY_LABEL COMMAND_ACCESS COMMAND_ACCESS_DETAIL COMMAND_ACCESS_LABEL DRIVER_LABEL DRIVER_NAMES EFFORT_LEVELS FINISHED_STATUSES
+  const values = `ACTIVE_STATUSES ADMIN_ONLY ALL_STATUSES canAdminister AUTONOMY_LABEL COMMAND_ACCESS COMMAND_ACCESS_DETAIL COMMAND_ACCESS_LABEL DRIVER_LABEL DRIVER_NAMES EFFORT_LEVELS FINISHED_STATUSES
 AFTER_MERGE_LABEL AFTER_MERGE_EDITORS_LABEL AFTER_MERGE_RESEARCH_HEADING AFTER_MERGE_PROPOSAL_STATUS_LABEL AFTER_MERGE_RUN_STATUS_LABEL AFTER_MERGE_STEP_STATUS_LABEL AFTER_MERGE_CHANGE_ACTION_LABEL
 GOAL_TASK_PHASES KIND_LABEL LOOKOUT LOOKOUTS MAINTENANCE_ROLE MAINTENANCE_ROLES MAX_NAME_LENGTH MIN_PASSWORD_LENGTH
 MODEL_SUGGESTIONS POSTMORTEM_WHEN_LABEL RUN_KIND_LABEL RUN_PURPOSE_LABEL SHIPPED_STATUSES STATUS_LABEL UNSHIPPED_STATUSES USERNAME_PATTERN acceptanceCheckRun

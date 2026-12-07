@@ -324,7 +324,11 @@ When a change to Crane itself is merged, Crane builds the dashboard from that co
 
 ### Operators and sign-in
 
-Operators are the people who can sign in to the dashboard. Each has a username, a display name shown on their decisions, a password Crane keeps only as a scrypt hash, and a role: **admins** manage operators, invites, roles, reset links and other operators' devices; **operators** do all factory work and manage their own account. Until the first operator exists, the dashboard on this machine needs no sign-in. Once one does, every API call needs a signed-in operator, from this machine too, except session status, sign-in, and checking and accepting an invite or reset link. The dashboard's pages and assets stay public so operators can reach sign-in and join.
+Operators are the people who can sign in to the dashboard. Each has a username, a display name shown on their decisions, a password Crane keeps only as a scrypt hash, and a role: **admins** manage operators, invites, roles, reset links and other operators' devices, and change the settings that decide what runs on the host; **operators** do the factory's day-to-day work and manage their own account.
+
+Those settings are admin-only because each one makes the host run something: connecting and disconnecting repos, a repo's checks, which commands agents may run (allowing, stopping allowing, and choosing command access), agent models and effort, the default agent, crew members' roles, agents and on-call status, post-mortem settings, and storage retention. Operators who aren't admins can still see all of them, and still start and schedule tasks, goals and maintenance runs, approve, send back and merge work, keep a blocked command blocked, and pause or resume the factory. The API answers 403 when they try to change an admin-only setting, and the dashboard hides or turns off those controls with a note such as "Only admins can change checks". Anyone running `crane` on the host counts as an admin, and so does the dashboard on this machine before the first operator exists.
+
+Until the first operator exists, the dashboard on this machine needs no sign-in. Once one does, every API call needs a signed-in operator, from this machine too, except session status, sign-in, and checking and accepting an invite or reset link. The dashboard's pages and assets stay public so operators can reach sign-in and join.
 
 Anyone running `crane` on the host acts as an admin, so the CLI is how you set sign-in up and recover it:
 

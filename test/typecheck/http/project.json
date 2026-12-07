@@ -42,6 +42,7 @@
         "default",
         "^default",
         "checksDeclarations",
+        "{workspaceRoot}/test/api-admin-settings.test.ts",
         "{workspaceRoot}/test/api-after-merge.test.ts",
         "{workspaceRoot}/test/api-auth.test.ts",
         "{workspaceRoot}/test/api-exposure.test.ts",
@@ -67,6 +68,7 @@
         "{workspaceRoot}/test/support/api-client.ts",
         "{workspaceRoot}/test/support/crew-schedule-fixture.ts",
         "{workspaceRoot}/test/support/fixtures.ts",
+        "{workspaceRoot}/test/support/git.ts",
         "{workspaceRoot}/test/support/goal-fixture.ts",
         "{workspaceRoot}/test/support/retention-fixture.ts"
       ],

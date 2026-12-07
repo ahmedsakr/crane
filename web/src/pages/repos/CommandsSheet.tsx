@@ -4,6 +4,8 @@ import { api } from "../../lib/api";
 import { ACCESS_CHOICE_HINT, AUTO_MODE_NOTE, GUARD_ALWAYS_BLOCKS, GUARD_ASKS_FIRST, UNAFFECTED_NOTE } from "../../lib/command-access";
 import { useToast } from "../../lib/toast";
 import { useSubmit } from "../../lib/use-submit";
+import { useAuth } from "../../lib/use-auth";
+import { AdminOnlyNote } from "../../components/AdminOnly";
 import { Sheet, SheetBody, SheetFoot, SheetHead } from "../../components/Sheet";
 
 /** The three choices, the current one checked, each with what it means. */
@@ -45,12 +47,18 @@ export function GuardDetails() {
   );
 }
 
-/** Choose which commands Claude Code agents may run in one repo, like `crane commands`. */
+function commandsNote(error: string | null | undefined, admin: boolean) {
+  if (error) return <span className="error-text" role="alert">{error}</span>;
+  return admin ? undefined : <AdminOnlyNote setting="commands" />;
+}
+
+/** Choose which commands Claude Code agents may run in one repo, like `crane commands`. Read-only for non-admins. */
 export function CommandsSheet({ repo, current, onSaved, onClose }: {
   repo: Pick<Repo, "id" | "name">; current: CommandAccess; onSaved: () => void; onClose: () => void;
 }) {
   const toast = useToast();
   const formId = useId();
+  const { admin } = useAuth();
   const [choice, setChoice] = useState(current);
   const { busy: saving, error, submit } = useSubmit();
 
@@ -66,14 +74,14 @@ export function CommandsSheet({ repo, current, onSaved, onClose }: {
       <SheetHead title={`Commands for ${repo.name}`} subtitle="Which commands Claude Code agents may run in this repo, from each agent's next run." />
       <SheetBody>
         <form id={formId} className="sheet-fields" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-          <AccessChoices value={choice} onChange={setChoice} disabled={saving} />
+          <AccessChoices value={choice} onChange={setChoice} disabled={saving || !admin} />
           <p className="muted access-note">{UNAFFECTED_NOTE}</p>
           <GuardDetails />
         </form>
       </SheetBody>
-      <SheetFoot note={error ? <span className="error-text" role="alert">{error}</span> : undefined}>
-        <button className="btn btn-ghost btn-sm" type="button" disabled={saving} onClick={onClose}>Cancel</button>
-        <button className="btn btn-primary btn-sm" type="submit" form={formId} disabled={saving || choice === current}>Save</button>
+      <SheetFoot note={commandsNote(error, admin)}>
+        <button className="btn btn-ghost btn-sm" type="button" disabled={saving} onClick={onClose}>{admin ? "Cancel" : "Close"}</button>
+        {admin && <button className="btn btn-primary btn-sm" type="submit" form={formId} disabled={saving || choice === current}>Save</button>}
       </SheetFoot>
     </Sheet>
   );

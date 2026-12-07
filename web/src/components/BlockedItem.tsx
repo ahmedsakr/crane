@@ -3,6 +3,8 @@ import { useAction } from "../lib/action";
 import { api, type BlockedTool } from "../lib/api";
 import { ago, plural } from "../lib/format";
 import { refusalLine, type HardRefusal } from "../lib/refusals";
+import { useAuth } from "../lib/use-auth";
+import { AdminOnlyNote } from "./AdminOnly";
 
 export function blockedHowOften(b: Pick<BlockedTool, "tasks" | "times">): string {
   if (b.tasks > 1) return `Blocked in ${plural(b.tasks, "task")}`;
@@ -46,6 +48,7 @@ export function BlockedItem({
   onDone: () => void;
 }) {
   const { busy, run } = useAction(onDone);
+  const { admin } = useAuth();
   // Crane's guard or auto mode says why; an allowlist refusal only means it wasn't allowed yet.
   const why = refusalLine(b.refusal);
   return (
@@ -64,6 +67,7 @@ export function BlockedItem({
             </>
           )}
         </div>
+        {!admin && <AdminOnlyNote setting="commands" className="row-meta admin-only-note" />}
       </div>
       <div className="actions">
         <button
@@ -75,7 +79,7 @@ export function BlockedItem({
         </button>
         <button
           className="btn btn-primary btn-sm"
-          disabled={!!busy}
+          disabled={!!busy || !admin}
           onClick={() => run("allow", () => api.allowTool(b.repoId, b.rule, taskId), `Allowed ${b.label} for ${b.repoName}`)}
         >
           Allow

@@ -17,6 +17,8 @@ import { isOnCall, memberStatus, type CrewInput, type Member } from "../lib/crew
 import { ago } from "../lib/format";
 import { parseStartTime } from "../lib/schedule";
 import { useToast } from "../lib/toast";
+import { useAuth } from "../lib/use-auth";
+import { AdminOnlyNote } from "./AdminOnly";
 import { Chevron } from "./Chevron";
 import { ScheduleForm, ScheduleList } from "./CrewSchedules";
 import { ScheduleFields } from "./ScheduleFields";
@@ -186,24 +188,30 @@ function SettingsView({ m, drivers, factoryDriver, saving, configure, schedules,
   onSchedule: (schedule: CrewSchedule | null) => void;
 }) {
   const { overview } = useApp();
+  const { admin } = useAuth();
   const { a, role } = m;
   const last = ago(a.lastActiveAt);
+  // Operators who aren't admins see the member's settings but can't change them.
+  const locked = saving || !admin;
   return (
     <>
       <SheetHead leading={<Avatar a={a} />} title={a.name} subtitle={memberStatus(m)} />
       <SheetBody>
         <CurrentWork m={m} />
-        <RoleField m={m} saving={saving} configure={configure} />
+        {!admin && <section className="sheet-section"><AdminOnlyNote setting="crew" /></section>}
+        <RoleField m={m} saving={locked} configure={configure} />
         {(role || !!schedules?.length) && (
           <RunsSection m={m} repos={overview?.repos ?? []} saving={saving} schedules={schedules} schedulesError={schedulesError}
             reloadSchedules={reloadSchedules} onRun={onRun} onSchedule={onSchedule} />
         )}
-        <DefaultAgentField a={a} drivers={drivers} factoryDriver={factoryDriver} saving={saving} configure={configure} />
+        <DefaultAgentField a={a} drivers={drivers} factoryDriver={factoryDriver} saving={locked} configure={configure} />
       </SheetBody>
       <SheetFoot note={<><span className="tabular">{a.tasksCompleted}</span> finished{last ? ` · last active ${last}` : ""}</>}>
-        <button type="button" className={`btn btn-sm ${isOnCall(a) ? "btn-primary" : "btn-quiet"}`} disabled={saving} onClick={() => configure({ active: !a.active })}>
-          {a.active ? "Put on-call" : "Activate"}
-        </button>
+        {admin && (
+          <button type="button" className={`btn btn-sm ${isOnCall(a) ? "btn-primary" : "btn-quiet"}`} disabled={saving} onClick={() => configure({ active: !a.active })}>
+            {a.active ? "Put on-call" : "Activate"}
+          </button>
+        )}
       </SheetFoot>
     </>
   );
