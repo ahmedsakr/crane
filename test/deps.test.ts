@@ -87,7 +87,19 @@ async function reusedAfter(root: string, edit: () => void): Promise<boolean> {
   return existsSync(sentinel);
 }
 
-test("dependencies: build and dev script edits keep the prepared install", async t => {
+test("dependencies: adding a script with no install hook keeps the install and its identity", async t => {
+  const { root } = fixture(t);
+  editManifest(root, "package.json", m => { m.scripts = { test: "node --test" }; });
+  await installDependencies(root);
+  const identity = await preparedDependencyIdentity(root);
+  assert.ok(identity);
+  assert.ok(await reusedAfter(root, () => {
+    editManifest(root, "package.json", m => { m.scripts!["docs:images"] = "node images.js"; });
+  }));
+  assert.equal(await preparedDependencyIdentity(root), identity, "earlier check results stay reusable");
+});
+
+test("dependencies: script edits keep the prepared install", async t => {
   const { root, addWorkspace } = fixture(t);
   addWorkspace();
   editManifest(root, "package.json", m => {
@@ -125,13 +137,8 @@ test("dependencies: build and dev script edits keep the prepared install", async
   }), "a workspace's only scripts removed");
 });
 
-test("dependencies: every other manifest change still invalidates alongside build scripts", async t => {
+test("dependencies: every other manifest change still invalidates alongside scripts", async t => {
   const edits: [string, (m: Manifest) => void][] = [
-    ["other script", m => { m.scripts!.test = "node --test --watch"; }],
-    ["pre hook of a build script", m => { m.scripts!.prebuild = "node generate.js"; }],
-    ["post hook of a build script", m => { m.scripts!.postbuild = "node clean.js"; }],
-    ["lookalike key", m => { m.scripts!.builder = "node builder.js"; }],
-    ["non-string build script", m => { (m.scripts as Record<string, unknown>).build = ["tsc"]; }],
     ["dependencies", m => { m.dependencies = {}; }],
     ["devDependencies", m => { m.devDependencies = {}; }],
     ["optionalDependencies", m => { m.optionalDependencies = {}; }],
@@ -155,7 +162,7 @@ test("dependencies: every other manifest change still invalidates alongside buil
   assert.equal(await dependencyFingerprint(root), before);
 });
 
-test("dependencies: locks and package manager settings still invalidate alongside build scripts", async t => {
+test("dependencies: locks and package manager settings still invalidate alongside scripts", async t => {
   const { root } = fixture(t);
   const before = await dependencyFingerprint(root);
   editManifest(root, "package.json", m => { m.scripts = { build: "tsc" }; });
@@ -172,7 +179,7 @@ test("dependencies: locks and package manager settings still invalidate alongsid
   assert.notEqual(await dependencyFingerprint(root), before, "package-lock.json");
 });
 
-test("dependencies: an install hook in any package makes build scripts count", async t => {
+test("dependencies: an install hook in any package makes every script count", async t => {
   const hooks = [
     "preinstall", "install", "postinstall", "prepublish", "preprepare", "prepare", "postprepare",
     "predependencies", "dependencies", "postdependencies",
@@ -185,6 +192,9 @@ test("dependencies: an install hook in any package makes build scripts count", a
     const before = await dependencyFingerprint(root);
     editManifest(root, "package.json", m => { m.scripts = { build: "tsc -b" }; });
     assert.notEqual(await dependencyFingerprint(root), before, hook);
+    const rebuilt = await dependencyFingerprint(root);
+    editManifest(root, "package.json", m => { m.scripts!.test = "node --test"; });
+    assert.notEqual(await dependencyFingerprint(root), rebuilt, `${hook}: other script`);
   }
 
   await installDependencies(root);
@@ -206,7 +216,7 @@ test("dependencies: a manifest that can't be read as an object keeps exact hashi
   }
 });
 
-test("dependencies: a build script edit does not excuse a broken workspace link", async t => {
+test("dependencies: a script edit does not excuse a broken workspace link", async t => {
   const { root, addWorkspace } = fixture(t);
   addWorkspace();
   await installDependencies(root);
@@ -218,7 +228,7 @@ test("dependencies: a build script edit does not excuse a broken workspace link"
   assert.equal(realpathSync(link), join(root, "packages/contracts"));
 });
 
-test("dependencies: a checkout whose build scripts differ can still be copied", async t => {
+test("dependencies: a checkout whose scripts differ can still be copied", async t => {
   const from = fixture(t);
   const to = fixture(t);
   from.addWorkspace();
