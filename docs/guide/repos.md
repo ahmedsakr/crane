@@ -26,7 +26,7 @@ Set a repo's checks before asking for changes. Crane's own repo defaults to `npm
 | Set what work must pass | On **Repos**, choose **Checks** for the repo, enter one shell command per line, and choose **Save** | `crane repos checks <repo> --set "npm test"` (repeat `--set` for each command in the replacement list) |
 | See the saved checks | Reopen **Checks** | `crane repos checks <repo>` (add `--json` for machine-readable output) |
 
-Enter only shell commands you trust. The factory runs the commands you set in its isolated worktree.
+Enter only shell commands you trust. The factory runs the commands you set in its isolated worktree, and never takes check commands from an agent.
 
 ### Choose command access
 
@@ -57,10 +57,10 @@ Review the commands and the code they invoke before saving and turning on the st
 
 | What you want to do | Dashboard | CLI |
 | --- | --- | --- |
-| Discover and review steps | **Repos** → **After merge** | `crane repos after-merge <repo> --discover "<prompt>"`, then `crane repos after-merge <repo>` |
-| Give feedback, edit, approve, or discard | Proposal in **After merge**, with **Edit proposed steps**, **Save and turn on**, or **Save with steps off** | `crane repos after-merge <repo>` with `--feedback "<text>"`, `--edit-step "1=<command>"`, `--approve` (optionally with `--no-enable`), or `--discard` |
-| Manage saved steps | Saved steps in **After merge** | `crane repos after-merge <repo>` with repeatable `--set "<command>"`, `--on`, `--off`, or `--clear` |
-| Manage editors or see changes | **After-merge editors** and **Recent changes** in the repo's **After merge** sheet | `crane repos after-merge-editors <repo>` with optional `--grant <username>` or `--revoke <username>`, and `crane repos after-merge-changes <repo>` |
+| Discover and review steps | **Repos** → **After merge** → **Discover**, or **Discover again** once there are steps or a proposal | `crane repos after-merge <repo> --discover "<prompt>"`, then `crane repos after-merge <repo>` |
+| Give feedback, edit, approve, or discard | On the proposal: **Send feedback**, **Edit proposed steps**, **Save and turn on**, **Save with steps off**, or **Discard** | `crane repos after-merge <repo>` with `--feedback "<text>"`, `--edit-step "1=<command>"`, `--approve` (optionally with `--no-enable`), or `--discard` |
+| Manage saved steps | Under **Saved steps**: the on/off switch and **Edit saved steps**, which also holds **Clear saved steps**. With none saved, **Enter steps manually** | `crane repos after-merge <repo>` with repeatable `--set "<command>"`, `--on`, `--off`, or `--clear` |
+| Manage editors or see changes | **Who can change these** in the repo's **After merge** sheet: **Grant access**, **Revoke**, and **Recent changes** | `crane repos after-merge-editors <repo>` with optional `--grant <username>` or `--revoke <username>`, and `crane repos after-merge-changes <repo>` |
 | Inspect or manage runs | **Recent runs** in the repo's **After merge** sheet opens the merged task's **After merge** card. Expand **Previous runs** for earlier results and actions. | `crane show <task>` (add `--events` for step logs), or `crane repos after-merge-runs <repo>` with optional `rerun <runId>` or `cancel <runId>` |
 
 ## What happens
@@ -75,7 +75,7 @@ If a review check doesn't pass, Crane names each check that stopped the gate and
 
 ### Command decisions
 
-Mode changes and allowed rules apply from the agent's next run. Switching modes keeps rules you've allowed or kept blocked. Codex continues to use its own sandbox and refusal guidance.
+Mode changes and allowed rules apply from the agent's next run. Switching modes keeps rules you've allowed or kept blocked. Codex ignores this setting: it always runs in its own sandbox, with its own refusal guidance.
 
 Crane records a blocked command on the task along with the refusal reason and category from its guard. When an overridable command is blocked in a second task, Home asks whether to allow the suggested rule for that repo. You can take back an allowed rule with `crane disallow "<rule>" -r <repo>`.
 
@@ -119,6 +119,6 @@ Only one run per repo can execute at a time. A newly queued run, including a man
 
 ## Related
 
-- [Get started](getting-started.md)
-- [Review and merge work](reviewing.md)
-- [Read Crane's security model](../security.md)
+- [Getting started](getting-started.md): install Crane and run a first task.
+- [Review and merge](reviewing.md): what happens to work that passes your checks.
+- [Security](../security.md): the security model for public hosting.

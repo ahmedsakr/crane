@@ -44,4 +44,5 @@ These explain why things are the way they are. You don't need them to use Crane.
 | [Backend extraction](backend-extraction.md) | How the backend was split into packages |
 | [TypeScript 7 spike](typescript-7-spike.md) | The compiler upgrade investigation |
 | [Scheduled tasks visual review](scheduling-visual-review.md) | A capture recipe for scheduling views |
+| [Goals visual review](goals-visual-review.md) | A capture recipe for goal views |
 | [Operator onboarding captures](operator-onboarding-captures.md) | A capture recipe for the Operators and Join views |

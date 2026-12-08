@@ -1,8 +1,56 @@
 # Configuration
 
-Use this reference for Crane's environment defaults, storage retention policy, and analytics reporting. For startup flags, see [Factory startup options](cli.md#factory-startup-options).
+Crane works without any configuration. Use this page to check what it spends, decide how long it keeps history, and change its defaults and limits.
 
-## Environment variables
+![Analytics, with 30 days of spend by day and by agent, repo and type](../images/analytics.png)
+
+## Do it
+
+### Analytics
+
+| Step | Dashboard | CLI |
+| --- | --- | --- |
+| See factory-wide spend by day, purpose, agent, repo, type of work and task | Open **Analytics** | `crane analytics` or `crane spend` |
+| Change the window | Choose **7 days**, **30 days** or **90 days** | `crane analytics --days <n>` (`-d` for short) |
+| Inspect one task's runs and their costs | Open the task | `crane show <id> --events` |
+
+The default window is 30 days, including today.
+
+### Storage retention
+
+Crane keeps all task history and screenshots by default. **Back up your Crane home before enabling cleanup.** Cleanup permanently deletes eligible records and files. Only admins can change the policy.
+
+| Step | Dashboard | CLI | API |
+| --- | --- | --- | --- |
+| Read the saved policy | The **Storage retention** section on **Crew** | `crane retention` | `GET /api/factory/retention` |
+| Enable cleanup | Open the policy, tick **Enable automatic cleanup**, set **Days after a task finishes**, then **Enable cleanup** | `crane retention --days 30` | `POST /api/factory/retention` with `{"finishedTaskDays":30}` |
+| Stop future cleanup | Open the policy, untick **Enable automatic cleanup**, then **Save** | `crane retention --disable` | `POST /api/factory/retention` with `{"finishedTaskDays":null}` |
+
+## What happens
+
+**Spend.** Costs use agent reports or model-specific estimates at standard API token prices. Crane excludes unknown costs from spend totals.
+
+**Cleanup.** The factory sweeps at startup, when the policy changes, and hourly thereafter while cleanup is enabled, even when paused. Errors are logged and retried an hour later. Disabling cleanup keeps files and records still present, but deletions are permanent. Run-based cost totals stay intact.
+
+## Details
+
+### What a cleanup sweep removes
+
+The period is a whole number of days from 1 to 36,500.
+
+| Data | What an enabled sweep does |
+| --- | --- |
+| Routine task history | Removes up to 5,000 tool events and explicitly marked routine narration events per sweep. Both the event and the task finish time must be older than the selected period. Eligible task statuses are `approved`, `merged`, `rejected`, `done`, `failed`, and `cancelled`. |
+| Protected task history | Keeps history for queued, running, merging, and review tasks, tasks without a finish date, tasks with an active run, and tasks with a queued or running post-mortem. New Claude Code and Codex narration carries an explicit routine marker. Unclassified older notes stay because they may contain diagnostics or merge records. |
+| Task and run records | Keeps tasks, reports, runs, status, operator decisions, blocked calls, errors, findings, merge outcomes, and diagnostic notes. A retained note records each trimmed task's removed event count and cutoff. Run-based cost and token analytics stay intact. |
+| After-merge step logs | Clears stored step output for up to 100 after-merge runs per sweep when their finish time is older than the cutoff. Run and step results are retained. |
+| Screenshots | Removes generated screenshot files older than 24 hours that the task's current report no longer references, regardless of the history period. Referenced images, queued or active tasks, and in-flight copies are protected. Cleanup skips symlinks and unexpected filenames. |
+
+New databases use SQLite incremental auto-vacuum. On an older database, the first enabled sweep performs a full `VACUUM` to switch modes. The rewrite can briefly block factory work and needs temporary disk space. Later sweeps reclaim space in bounded batches with `incremental_vacuum(1000)`. Only the running factory performs this maintenance. Ordinary CLI and store opens leave history and existing database files alone for retention purposes.
+
+### Environment variables
+
+Startup flags are listed under [factory startup options](cli.md#factory-startup-options).
 
 | Variable | Default | What it controls |
 | --- | --- | --- |
@@ -18,40 +66,8 @@ Use this reference for Crane's environment defaults, storage retention policy, a
 | `CRANE_CODEX_BIN` | `codex` | Codex executable. |
 | `CRANE_CODEX_MODEL` | Codex's default | Model passed to `codex exec --model` when no model is set with `crane agents set`. |
 
-## Storage retention
-
-Crane keeps all task history and screenshots by default. **Back up your Crane home before enabling cleanup.** Cleanup permanently deletes eligible records and files.
-
-| Policy | Dashboard | CLI | API |
-| --- | --- | --- | --- |
-| Read the saved policy | **Crew → Storage retention** | `crane retention` | `GET /api/factory/retention` |
-| Enable cleanup | Turn on automatic cleanup and set the number of finished days | `crane retention --days 30` | `POST /api/factory/retention` with `{"finishedTaskDays":30}` |
-| Stop future cleanup | Turn off automatic cleanup | `crane retention --disable` | `POST /api/factory/retention` with `{"finishedTaskDays":null}` |
-
-Only admins can change the policy. The period is a whole number of days from 1 to 36,500. The factory sweeps at startup, when the policy changes, and hourly thereafter while cleanup is enabled, even when paused. Errors are logged and retried an hour later. Disabling cleanup keeps files and records still present. Deletions are permanent.
-
-| Data | What an enabled sweep does |
-| --- | --- |
-| Routine task history | Removes up to 5,000 tool events and explicitly marked routine narration events per sweep. Both the event and the task finish time must be older than the selected period. Eligible task statuses are `approved`, `merged`, `rejected`, `done`, `failed`, and `cancelled`. |
-| Protected task history | Keeps history for queued, running, merging, and review tasks, tasks without a finish date, tasks with an active run, and tasks with a queued or running post-mortem. New Claude Code and Codex narration carries an explicit routine marker. Unclassified older notes stay because they may contain diagnostics or merge records. |
-| Task and run records | Keeps tasks, reports, runs, status, operator decisions, blocked calls, errors, findings, merge outcomes, and diagnostic notes. A retained note records each trimmed task's removed event count and cutoff. Run-based cost and token analytics stay intact. |
-| After-merge step logs | Clears stored step output for up to 100 after-merge runs per sweep when their finish time is older than the cutoff. Run and step results are retained. |
-| Screenshots | Removes generated screenshot files older than 24 hours that the task's current report no longer references, regardless of the history period. Referenced images, queued or active tasks, and in-flight copies are protected. Cleanup skips symlinks and unexpected filenames. |
-
-New databases use SQLite incremental auto-vacuum. On an older database, the first enabled sweep performs a full `VACUUM` to switch modes. The rewrite can briefly block factory work and needs temporary disk space. Later sweeps reclaim space in bounded batches with `incremental_vacuum(1000)`. Only the running factory performs this maintenance. Ordinary CLI and store opens leave history and existing database files alone for retention purposes.
-
-## Analytics
-
-| Command | What it shows |
-| --- | --- |
-| `crane analytics` or `crane spend` | Factory spend by day, purpose, agent, repo, type of work, and task. The default window is 30 days, including today. |
-| `crane analytics --days <n>` | Use a different window. For example, `--days 7` shows the last seven days including today. `-d` is short for `--days`. |
-| `crane show <id> --events` | Inspect an individual task's runs and their costs. |
-
-The **Analytics** dashboard shows factory-wide spend. Costs use agent reports or model-specific estimates at standard API token prices. Crane excludes unknown costs from spend totals. Storage retention leaves run-based totals intact. [Analytics dashboard](getting-started.md#analytics)
-
 ## Related
 
-- [The CLI](cli.md#the-cli)
-- [Crew](crew.md)
-- [Command access](repos.md#choose-command-access)
+- [The CLI](cli.md#the-cli): every command and startup option.
+- [Crew](crew.md): agents, models and post-mortems.
+- [Command access](repos.md#choose-command-access): which commands agents may run in a repo.
