@@ -33,7 +33,7 @@ Open the task and read the report: a summary, then **findings**. Then decide.
 
 **UI changes need one more decision first.** Before **Approve and merge**, **Approve only** or a later **Merge**, record that you inspected the change or waive it, unless the task is pre-approved. See [Visual review](visual-review.md).
 
-A report with no branch, such as an investigation, has nothing to merge: act on its findings, then choose **Mark as reviewed** (`crane approve <id>`).
+A report with no branch, such as an investigation, has nothing to merge: act on its findings, then choose **Mark as reviewed**, which Home labels **Done** (`crane approve <id>`).
 
 ### Send it back
 
@@ -106,7 +106,7 @@ A **Post-mortem** is a read-only task that looks back at a merged one and recomm
 - conflict resolution or merge fixes
 - turn or time limits
 - landed-retry verification
-- any single run costing more than $5 USD
+- any single run costing more than the cost threshold, $5 USD unless you change it
 
 A skipped post-mortem leaves a note on the merged task explaining why.
 

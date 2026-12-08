@@ -68,7 +68,7 @@ It's off by default, works for immediate and scheduled tasks, and leaves prerequ
 | Move a task earlier or later | Drag its numbered handle with a mouse or finger. With a keyboard, focus the handle and use ↑ / ↓ | `crane queue <id> --before <other-id>` |
 | Move it to the front or the end | Focus the handle and press Home or End | `crane queue <id> --before <first-id>`, or `crane queue <id> --last` |
 
-Press Escape to cancel a drag. New tasks join the end. Agents take the first task they can work, so start times, prerequisites, crew assignment and a paused factory still apply. Running tasks keep running.
+Press Escape to cancel a drag. The order survives restarts, and new tasks join the end. Agents take the first task they can work, so start times, prerequisites, crew assignment and a paused factory still apply. Running tasks keep running.
 
 ### Add prerequisites and acceptance criteria
 

@@ -4,7 +4,9 @@ Operators are the people who can sign in to the dashboard. Crane starts reachabl
 
 ![The Operators page, listing one admin and a pending invite link, with Invite operator at the top](../images/operators.png)
 
-## Which option do I need?
+## Do it
+
+### Which option do I need?
 
 | You want to use the dashboard | Do this |
 | --- | --- |
@@ -15,14 +17,12 @@ Operators are the people who can sign in to the dashboard. Crane starts reachabl
 
 Options 2 and 3 put Crane on the network. Add the first admin before you start, and read [the security model for public hosting](../security.md) first: what each request goes through, who to make an operator, and a hardening checklist.
 
-## Operators and sign-in
+### Operators and sign-in
 
 Each operator has a username, a display name shown on their decisions, a password Crane keeps only as a scrypt hash, and a role:
 
 - **Admins** manage operators, invites, roles, reset links and other operators' devices, and change the settings that decide what runs on the host.
 - **Operators** do the factory's day-to-day work and manage their own account.
-
-Until the first operator exists, the dashboard on this machine needs no sign-in. Once one does, every API call needs a signed-in operator, from this machine too.
 
 Anyone running `crane` on the host acts as an admin, so the CLI is how you set sign-in up and recover it. After that, admins can do most of it in the dashboard: open your account menu (top right) and choose **Operators**.
 
@@ -47,23 +47,15 @@ crane operators add ci --admin --password-stdin < pw.txt   # or one line of stan
 crane operators add riley --generate               # or a random 24-character password, printed once
 ```
 
-To onboard someone else, make an invite link and send it to them. It works once and expires in 7 days; they choose their own username and password.
+To onboard someone else, make an invite link and send it to them. It works once and expires in 7 days, and they choose their own username and password. When the factory was last served with `--public-url`, Crane prints the whole link, such as `https://crane.example.com/join#<token>`. Otherwise it prints only the path, `/join#<token>`, to open at your dashboard's address.
 
-```sh
-crane operators invite [--admin] [--name "Jo"]   # a single-use join link
-crane operators invites                           # links not used yet
-crane operators revoke-invite <id>
-```
+### Reaching the dashboard from another machine
 
-When the factory was last served with `--public-url`, Crane prints the whole link, such as `https://crane.example.com/join#<token>`; otherwise it prints only the path, `/join#<token>`, to open at your dashboard's address.
-
-## Reaching the dashboard from another machine
-
-By default `crane serve` listens on `127.0.0.1` only, answers only to `localhost`, `127.0.0.1` and `[::1]`, and refuses changes sent from any other origin. Crane listens on loopback unless you tell it otherwise. There are three safe ways to use it from somewhere else. Before putting it on a public URL, read [the security model for public hosting](../security.md).
+By default `crane serve` listens on `127.0.0.1` only, answers only to `localhost`, `127.0.0.1` and `[::1]`, and refuses changes sent from any other origin. There are three safe ways to use it from somewhere else. Before putting it on a public URL, read [the security model for public hosting](../security.md).
 
 **Crane refuses to start exposed without sign-in and HTTPS.** `crane serve` and `crane start` refuse to start exposed (a `--host` other than loopback, or any `--public-url`) when no operator exists yet, and when there's no https `--public-url`, since passwords and session cookies would otherwise cross the network unencrypted. Use direct TLS or the HTTPS proxy below with that URL. `--allow-insecure-http` waives only the HTTPS requirement, with a warning, for a network you trust; an exposed factory still needs an operator.
 
-### Option 1: an SSH tunnel
+#### Option 1: an SSH tunnel
 
 Nothing on the host changes. From your own machine:
 
@@ -73,7 +65,7 @@ ssh -L 4471:127.0.0.1:4471 you@your-host
 
 Then open `http://localhost:4471`. If the host has operators, sign in as one; if it has none, the dashboard needs no sign-in, as on the host itself.
 
-### Option 2: an EC2 instance behind HTTPS
+#### Option 2: an EC2 instance behind HTTPS
 
 Crane stays on `127.0.0.1` and a reverse proxy on the same instance terminates TLS for your domain.
 
@@ -115,7 +107,7 @@ Crane stays on `127.0.0.1` and a reverse proxy on the same instance terminates T
 4. In the instance's security group, open only 443, and 80 if your proxy uses it to get certificates. **Never open 4471.**
 5. Invite teammates from the Operators page or with `crane operators invite`, and send them the link it prints.
 
-### Option 3: serve HTTPS directly
+#### Option 3: serve HTTPS directly
 
 Crane can terminate TLS itself, without a reverse proxy.
 
@@ -150,9 +142,9 @@ Operators who aren't admins can still see all of them, and still start and sched
 
 ### Passwords, roles and removal
 
-When someone forgets their password, `crane operators reset-password <username>` prints a reset link that works once within 24 hours; using it sets a new password and signs them out of their other devices. On the host you can also set it directly with `--password-stdin` or `--generate`, which signs them out everywhere.
+On the host, you can also set a forgotten password directly instead of making a reset link: add `--password-stdin` or `--generate` to `crane operators reset-password <username>`. This signs them out everywhere.
 
-`crane operators role <username> admin|operator` changes a role, `crane operators sign-out <username>` signs someone out on every device, and `crane operators remove <username>` removes them with their devices and links. Crane always keeps at least one admin: the last one can't be demoted or removed.
+Removing an operator removes their devices and links too. Crane always keeps at least one admin: the last one can't be demoted or removed.
 
 ### Sign-in status, devices and turning sign-in off
 

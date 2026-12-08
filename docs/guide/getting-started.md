@@ -70,11 +70,11 @@ A free crew member picks up the task. An investigation comes back with a summary
 
 A task that changes code works away from your checkout. With **Change, then ask me**, it then waits under **Needs you**. Read it with `crane show <id>` or on its page. **Approve and merge** (`crane approve <id>`) merges the branch into your default branch and pushes it. A change to the UI also needs a [visual review](visual-review.md) recorded or waived first.
 
-## Tour of the dashboard
+### Tour of the dashboard
 
 These pictures show demo data.
 
-### Home
+#### Home
 
 Home shows what needs your decision, which blocked commands you could allow, and what the factory has been doing, on a wide screen or a phone (`crane` gives you the short version in a terminal).
 
@@ -82,37 +82,37 @@ Home shows what needs your decision, which blocked commands you could allow, and
 
 ![Home on a phone, with shipped work above the Needs you list](../images/home-phone.png)
 
-### Tasks
+#### Tasks
 
 Tasks lists open work and the queue in pickup order, which you can drag to change (`crane tasks` and `crane queue`).
 
 ![Tasks, with three open tasks above a numbered queue](../images/tasks-queue.png)
 
-### A task in review
+#### A task in review
 
 A task in review puts your decision above the agent's report, including what wasn't met, what was blocked and what else it found (`crane show <id>`).
 
 ![A task waiting for review, with its visual review, decision buttons, acceptance criteria, blocked commands and findings](../images/task-review.png)
 
-### Goals
+#### Goals
 
 Goals turn a larger outcome into a plan of dependent tasks that you review before any of them start (`crane goals`).
 
 ![A goal's plan in steps, with Approve plan and Give feedback](../images/goal-plan.png)
 
-### Crew
+#### Crew
 
 Crew shows who is working, free or on-call, and which agent they run on (`crane agents`).
 
 ![Crew, with active members, an on-call member and the Runs on list](../images/crew.png)
 
-### Repos
+#### Repos
 
 Repos lists your codebases, each with its checks, allowed commands and after-merge steps (`crane repos`).
 
 ![Repos, with the Connect a repo field and three connected repos](../images/repos.png)
 
-### Analytics
+#### Analytics
 
 Analytics shows what the factory spent, over time and by agent, repo and type of work (`crane analytics`).
 
@@ -195,7 +195,7 @@ sudo apparmor_parser -r /etc/apparmor.d/bwrap
 
 These commands change the host's AppArmor policy. `crane setup` only probes and prints guidance, and never applies the fix itself. Rerun it afterward, and keep Codex's sandbox enabled.
 
-## Next steps
+## Related
 
 | To… | Read |
 | --- | --- |

@@ -10,10 +10,10 @@ For a task waiting on a visual decision:
 
 | Step | Dashboard | CLI |
 | --- | --- | --- |
-| Find the candidate commit | The **Visual review** card, under **Record inspection or waiver** | `crane show <id>` |
+| Find the candidate commit | **Candidate commit**, under **Record inspection or waiver** on the **Visual review** card | `crane show <id>` |
 | Capture and inspect | **Visual review checklist** says what to capture; do it in an isolated checkout | Same, see the [checklist](#checklist) |
 | Record that you inspected it | **Record inspection or waiver**, then **Record inspection** | `crane visual-review <id> --commit <full-sha> -m '<views, sizes and screenshot paths>'` |
-| Or waive it | **Record inspection or waiver**, choose the waiver, then **Record waiver** | Add `--waive`, with the reason and unreviewed scope in the message |
+| Or waive it | **Record inspection or waiver**, set **Decision** to **I waive visual review for this candidate**, then **Record waiver** | Add `--waive`, with the reason and unreviewed scope in the message |
 | Then decide on the work | **Approve and merge** or **Approve only** | `crane approve <id>` |
 
 **Pre-approving a task waives visual review**, including conflict resolutions, so nobody has to look before it merges. See [pre-approval](reviewing.md#skip-the-wait-with-pre-approval).
@@ -27,7 +27,7 @@ Unless the task is pre-approved, before **Approve and merge**, **Approve only**,
 - Recording a visual decision does not itself approve or queue a merge.
 - Passing typecheck, tests, or review and merge checks does not complete visual validation.
 
-Pre-approval authorizes Crane to record the waiver automatically, including conflict resolutions, with the candidate, timestamp, unreviewed scope and original pre-approval timestamp in the event feed.
+Pre-approval authorizes Crane to record the waiver automatically, including conflict resolutions, with the candidate, timestamp, unreviewed scope and original pre-approval timestamp in the event feed. This applies to tasks that were already pre-approved too.
 
 ## Details
 

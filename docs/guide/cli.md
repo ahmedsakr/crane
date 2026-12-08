@@ -1,8 +1,14 @@
 # The CLI
 
-Use `crane` on the factory host to see what needs you, what's running, and what you can do next. Add `--help` to a command or subcommand to see its options.
+Use `crane` on the factory host to see what needs you, what's running, and what you can do next. Everything day to day works from the terminal as well as the dashboard.
 
-## Status
+![Home, the dashboard view of what `crane` shows on its own: what needs you, blocked commands and the crew](../images/home.png)
+
+## Do it
+
+Run `crane` on its own for what needs you and what to do next. Add `--help` to a command or subcommand to see its options.
+
+### Status
 
 | Command | What it does |
 | --- | --- |
@@ -13,7 +19,7 @@ Use `crane` on the factory host to see what needs you, what's running, and what 
 | `crane watch [id]` | Follow one task live, or omit the ID to follow the whole factory. |
 | `crane analytics [--days <n>]` | Show what Crane spent. See [Analytics](configuration.md#analytics) for the reporting window and breakdowns. |
 
-## Instructing
+### Instructing
 
 | Command | What it does |
 | --- | --- |
@@ -25,7 +31,7 @@ Use `crane` on the factory host to see what needs you, what's running, and what 
 | `crane retry <id> [--agent <agent>]` | Run a task again from scratch. Use `--agent codex`, for example, to switch agents. |
 | `crane change-agent <id>` | Change a queued task's agent, model, or effort with `--agent <agent>`, `--model <model>`, or `--effort <level>`. Use `--runner <id>` to route it to a container or `--runner none` to return it to the crew. |
 
-## Reviewing
+### Reviewing
 
 | Command | What it does |
 | --- | --- |
@@ -38,7 +44,7 @@ Use `crane` on the factory host to see what needs you, what's running, and what 
 | `crane diff <id>` | Show changes on a task's branch, including uncommitted work while it runs. `--files` lists changed files with lines added and removed. `--file <path>` shows one file. |
 | `crane follow-up <id> <finding>` | Turn the numbered finding from `crane show` into a task. Set the agent with `--agent <agent>` and its model or effort with `--model <model>` or `--effort <level>`. Use `--after <id>` for a prerequisite, `--accept "<criterion>"` for acceptance criteria, `--accept-check "<command>"` for a required repo check, and `--look-for <what>` for what else to inspect. |
 
-## Goals
+### Goals
 
 | Command | What it does |
 | --- | --- |
@@ -46,7 +52,7 @@ Use `crane` on the factory host to see what needs you, what's running, and what 
 | `crane goals create --repo <repo> "<outcome>"` | Start read-only research for an outcome. |
 | `crane goals feedback\|edit\|change-agent\|approve\|retry\|cancel <id>` | Revise, approve, retry, or cancel a plan. Each takes `--revision <n>`. See [Goals](goals.md) for their arguments. |
 
-## Crew and agents
+### Crew and agents
 
 | Command | What it does |
 | --- | --- |
@@ -59,7 +65,7 @@ Use `crane` on the factory host to see what needs you, what's running, and what 
 | `crane agents roles` | List maintenance roles and who has them. |
 | `crane agents schedule add\|list\|update\|pause\|resume\|remove <member>` | Manage a member's recurring maintenance runs. See [recurring maintenance](crew.md#recurring-maintenance). |
 
-## Repos and access
+### Repos and access
 
 | Command | What it does |
 | --- | --- |
@@ -74,7 +80,7 @@ Use `crane` on the factory host to see what needs you, what's running, and what 
 | `crane repos remove <repo>` | Disconnect a repo, keeping its tasks. Crane's own repo can't be removed. |
 | `crane repos after-merge <repo>` | Discover, review, and manage the steps that run after a merge. `after-merge-editors`, `after-merge-runs`, and `after-merge-changes` cover access, runs, and history. See [after-merge steps](repos.md#set-after-merge-steps). |
 
-## Containers
+### Containers
 
 | Command | What it does |
 | --- | --- |
@@ -82,7 +88,7 @@ Use `crane` on the factory host to see what needs you, what's running, and what 
 | `crane runners required [on\|off]` | Show or change whether operators must use containers. |
 | `crane runner start --url <url>` | Run on a container's machine to take its jobs. It also needs the container's token, as [set up here](containers.md#set-up-a-container). |
 
-## Running the factory
+### Running the factory
 
 | Command | What it does |
 | --- | --- |
@@ -93,7 +99,7 @@ Use `crane` on the factory host to see what needs you, what's running, and what 
 | `crane start` | Build and run the factory from a Crane source checkout with dependencies installed. Rebuild and restart when the checkout's HEAD changes. |
 | `crane retention` | Read or change the saved [storage retention policy](configuration.md#storage-retention). |
 
-## Operators
+### Operators
 
 | Command | What it does |
 | --- | --- |
@@ -111,9 +117,23 @@ Use `crane` on the factory host to see what needs you, what's running, and what 
 | `crane auth sign-out <sessionId>` or `crane auth sign-out --all` | Sign out one device by its ID or sign out every device for every operator. |
 | `crane auth off` | Turn off sign-in and remove every operator, invite, and signed-in device. A factory served on a public address then refuses API requests until you add an operator again. |
 
-## Factory startup options
+## What happens
 
-`crane start` and `crane serve` take the same options. By default `serve` listens on `127.0.0.1:4471`, accepts the host names `localhost`, `127.0.0.1`, and `[::1]`, and refuses changes from other origins. On loopback, sign-in is optional until you add the first operator. For remote hosting requirements and sign-in rules, see [Security](../security.md#the-request-pipeline).
+Commands that change something go through the same operator actions as the dashboard, so either one shows the result. The CLI also works with the factory stopped, though nothing runs until you start it.
+
+### Restart and resume
+
+You can stop or restart `crane serve` while agents are working. Running tasks return to the queue with their worktree and agent session. When the factory starts again, each task resumes that session on the agent that started it, even if you changed the default agent. Interrupted merges restart from the beginning and are safe to repeat.
+
+### Dashboard builds after self-merges
+
+When Crane merges a change to itself, it builds the dashboard from that commit under `$CRANE_HOME/builds/<sha>` outside your checkout and serves it. Open pages offer to reload. A newer local `web/dist` from `npm run build -w web` takes precedence. Use `crane serve --no-build-dashboard` or pass the same flag to `crane start` to turn off automatic dashboard builds after merges.
+
+## Details
+
+### Factory startup options
+
+`crane start` and `crane serve` take the same options, for example `crane start --port 4472 --driver codex --no-build-dashboard`. By default `serve` listens on `127.0.0.1:4471`, accepts the host names `localhost`, `127.0.0.1`, and `[::1]`, and refuses changes from other origins. On loopback, sign-in is optional until you add the first operator. For remote hosting requirements and sign-in rules, see [Security](../security.md#the-request-pipeline).
 
 | Option | What it does |
 | --- | --- |
@@ -131,25 +151,17 @@ Use `crane` on the factory host to see what needs you, what's running, and what 
 
 For defaults and environment overrides, see [Environment variables](configuration.md#environment-variables).
 
-### Restart and resume
-
-You can stop or restart `crane serve` while agents are working. Running tasks return to the queue with their worktree and agent session. When the factory starts again, each task resumes that session on the agent that started it, even if you changed the default agent. Interrupted merges restart from the beginning and are safe to repeat.
-
 ### What `crane start` watches
 
 `crane start` runs `npm run build`, then launches a separate `crane serve` process from the compiled output. It checks the source checkout's HEAD every second, even when you invoke it from another directory. A change to HEAD, including a merge that advances the checkout, stops the factory gracefully, rebuilds, and starts it again with the same options and Crane home. If HEAD moves during a successful build, Crane builds again before serving. Ctrl-C or SIGTERM stops the wrapper and its current build or factory.
 
-The wrapper only watches local commits. Fetch, pull, and branch changes remain up to you. Use `npm run dev` for source-file hot reload. Builds use the checkout's current files, so keep the checkout clean to run exactly the committed code.
+The wrapper only watches local commits, not uncommitted edits. Fetch, pull, and branch changes remain up to you. Use `npm run dev` for source-file hot reload. Builds use the checkout's current files, so keep the checkout clean to run exactly the committed code.
 
 | If this happens | What Crane does |
 | --- | --- |
 | The initial build fails | Exits with an error. |
 | A rebuild fails after the factory has served | Leaves the factory stopped and waits for another commit. To retry the same commit, fix the build, run `npm install` if dependencies changed, and restart `crane start`. |
 | `serve` exits unexpectedly | Stops the wrapper and returns the child's exit status, or a failure status if the process died without one. |
-
-### Dashboard builds after self-merges
-
-When Crane merges a change to itself, it builds the dashboard from that commit under `$CRANE_HOME/builds/<sha>` outside your checkout and serves it. Open pages offer to reload. A newer local `web/dist` from `npm run build -w web` takes precedence. Use `crane serve --no-build-dashboard` or pass the same flag to `crane start` to turn off automatic dashboard builds after merges.
 
 ## Related
 
